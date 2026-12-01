@@ -1381,8 +1381,12 @@ function M:Rotate(cfg)
     -- Judged only once the server has had time to answer (the points drop
     -- on its confirmation, not on the send), so a slow answer is not read as
     -- a refusal.
+    -- The preview window runs this whole function four times a second
+    -- (Aegis_SBR:Preview), so every state change here and below Perform is
+    -- for a real press only.
+    local real = not Aegis_SBR.deciding
     local chk = self.exposeCheck
-    if chk and (GetTime() - chk.t) >= 0.6 then
+    if real and chk and (GetTime() - chk.t) >= 0.6 then
         self.exposeCheck = nil
         if chk.id == self:TargetId() and cpNow >= chk.cp and chk.cp > 0 then
             if Aegis_SBR.debuffLedger and chk.id then Aegis_SBR.debuffLedger[chk.id .. "|Expose Armor"] = nil end
@@ -1390,9 +1394,11 @@ function M:Rotate(cfg)
             if self:Tracing() then self:Trace("Expose Armor did not go out (points still there) - again") end
         end
     end
-    if self.cpSeenId ~= self:TargetId() then self.cpSeenId = self:TargetId(); self.cpSeen = nil; self.cpLastGainAt = nil end
-    if self.cpSeen ~= nil then self:NoteComboRate(self.cpSeen, cpNow, GetTime()) end
-    self.cpSeen = cpNow
+    if real then
+        if self.cpSeenId ~= self:TargetId() then self.cpSeenId = self:TargetId(); self.cpSeen = nil; self.cpLastGainAt = nil end
+        if self.cpSeen ~= nil then self:NoteComboRate(self.cpSeen, cpNow, GetTime()) end
+        self.cpSeen = cpNow
+    end
 
     local p = self:Decide(cfg, true)
     -- Nothing is sent into the global cooldown. The client refuses such a
@@ -1401,7 +1407,8 @@ function M:Rotate(cfg)
     -- press is held and the next one, a quarter second later, sends. A spell
     -- on a cooldown of its own is not the global cooldown and is not held
     -- here; Decide already asked OwnCDReady for those.
-    if p and p.spell and not Aegis_SBR:IsReady(p.spell)
+    -- The preview skips the hold and shows the ability that comes next.
+    if real and p and p.spell and not Aegis_SBR:IsReady(p.spell)
         and (Aegis_SBR:OwnCDLeft(p.spell) or 0) <= 0 then
         if self:Tracing() then self:Trace("global cooldown, holding " .. p.spell) end
         return
@@ -1410,6 +1417,9 @@ function M:Rotate(cfg)
     -- was spent (8s at one combo point, two more per point after that).
     local cpSpent = GetComboPoints("player", "target") or 0
     Aegis_SBR:Perform(self, p)
+    -- Preview: the plan is recorded, nothing below may change. The Riposte
+    -- window closed here on the preview's answer, before the press.
+    if not real then return end
     -- Whose Rupture is on the mob. Two rogues each get their own, so without
     -- this the second one to arrive reads the first one's as theirs and never
     -- applies a bleed at all. Written here rather than in Decide, which the

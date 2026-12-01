@@ -4,6 +4,26 @@ All notable changes to **Aegis: Single Button Rotation** (formerly **AutoRota**)
 
 ---
 
+## v1.2.64 — rogue: Riposte after a parry, Extra attacks on every spec tab
+
+### 🔧 Rogue
+
+From a GitHub issue with screenshots.
+
+- **Riposte did not go out:** 1.2.63 closed the parry window as soon as the *Next ability*
+  window showed Riposte, before the key was pressed. The preview runs the same code as a press
+  and no longer changes anything: the Riposte and Surprise Attack windows, the Rupture and
+  Expose Armor records, the Mark for Death and Vanish times and the combo point rate are only
+  updated by a real press.
+- **Preview during the global cooldown:** the window showed *hold - nothing due right now*
+  between presses; it now shows the ability that comes next.
+- **Extra attacks:** *Ghostly Strike on cooldown*, *Surprise Attack* and *Riposte* were only on
+  the Combat or Subtlety tab, so an Assassination build with Riposte from Combat could not switch
+  them on. They now share one section, shown on the Assassination, Combat and Subtlety tabs.
+  Defaults are unchanged.
+
+---
+
 ## v1.2.63 — rogue: Riposte window closes when used
 
 ### 🔧 Rogue

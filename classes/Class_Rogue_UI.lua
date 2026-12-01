@@ -72,10 +72,12 @@ function M:BuildBody(ui, parent)
     L:Header("Attacks")
     self.builderDD = L:Dropdown("builder", "Builder", 170, set("builder"))
 
-    -- Both are Combat talents and both are REACTIONS - the target opens a window
-    -- and the press has to land inside it. They sit together for that reason, not
-    -- because they do the same thing.
-    L:Header("Reactions", "combat")
+    -- Talents a build of any tree can carry (an Assassination rogue with
+    -- Riposte from Combat, say), so on every tab but the starter. Ghostly
+    -- Strike rides on the builder; Surprise Attack and Riposte are REACTIONS -
+    -- the target opens a window and the press has to land inside it.
+    L:Header("Extra attacks", { assassination = true, combat = true, subtlety = true })
+    self.gsRow = L:Row{ key = "useGhostly", label = "Ghostly Strike on cooldown", spell = "Ghostly Strike", onToggle = set("useGhostly") }
     self.saRow = L:Row{ key = "useSurpriseAttack", label = "Surprise Attack", spell = "Surprise Attack", onToggle = set("useSurpriseAttack") }
     self.ripRow = L:Row{ key = "useRiposte", label = "Riposte", spell = "Riposte", onToggle = set("useRiposte") }
 
@@ -98,7 +100,6 @@ function M:BuildBody(ui, parent)
     self.markRow = L:Row{ key = "useMark", label = "Mark for Death up to", spell = "Mark for Death", onToggle = set("useMark"),
         slider = { key = "markMaxCP", min = 1, max = 5, step = 1, suffix = "", onChange = set("markMaxCP") } }
     self.prepRow = L:Row{ key = "usePreparation", label = "Preparation", spell = "Preparation", onToggle = set("usePreparation") }
-    self.gsRow = L:Row{ key = "useGhostly", label = "Ghostly Strike on cooldown", spell = "Ghostly Strike", onToggle = set("useGhostly") }
 
     -- Slice and Dice is the one upkeep a level 10 rogue already has, so it stays
     -- untagged while its tuning does not.
