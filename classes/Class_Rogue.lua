@@ -868,7 +868,11 @@ function M:Decide(cfg, tracing)
     end
 
     -- P1 Riposte, combo point independent, only inside the parry window
-    if cfg.useRiposte and self:KnowsSpell("Riposte") and now < (self.riposteExpiry or 0) then
+    -- Only while Riposte is off its own cooldown: a window opened by a second
+    -- parry right after one Riposte otherwise spent every press on a spell
+    -- that could not go out.
+    if cfg.useRiposte and self:KnowsSpell("Riposte") and now < (self.riposteExpiry or 0)
+        and self:OwnCDReady("Riposte") then
         return plan("Riposte", "parry window open", extras)
     end
 
@@ -876,7 +880,8 @@ function M:Decide(cfg, tracing)
     -- dodge window. Guaranteed to land and cheap, so like Riposte it jumps the
     -- normal builder/finisher queue rather than waiting its turn - missing the
     -- window wastes the proc entirely.
-    if cfg.useSurpriseAttack and self:KnowsSpell("Surprise Attack") and now < (self.surpriseExpiry or 0) then
+    if cfg.useSurpriseAttack and self:KnowsSpell("Surprise Attack") and now < (self.surpriseExpiry or 0)
+        and self:OwnCDReady("Surprise Attack") then
         return plan("Surprise Attack", "dodge window open", extras)
     end
 
@@ -1416,6 +1421,10 @@ function M:Rotate(cfg)
         Aegis_SBR:NoteDebuffApplied(self:TargetId(), "Rupture", 6 + 2 * cpSpent + tfb)
     end
     if p and p.spell == "Vanish" then self.vanishAt = GetTime() end
+    -- Used: the window is closed. It stayed open its full 5.5 seconds, and
+    -- the preview and the presses kept asking for the spell just cast.
+    if p and p.spell == "Riposte" then self.riposteExpiry = nil end
+    if p and p.spell == "Surprise Attack" then self.surpriseExpiry = nil end
     if p and p.spell == "Mark for Death" then self.markSentAt = GetTime() end
     -- Expose Armor has neither a cooldown to read nor a readable duration on the
     -- target, so the one thing that stops it re-firing on a client that cannot
