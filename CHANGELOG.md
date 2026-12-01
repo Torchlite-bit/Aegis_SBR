@@ -4,6 +4,18 @@ All notable changes to **Aegis: Single Button Rotation** (formerly **AutoRota**)
 
 ---
 
+## v1.2.63 — rogue: Riposte window closes when used
+
+### 🔧 Rogue
+
+- **Riposte kept being asked for:** a parry opened a 5.5-second window for Riposte, and the
+  window was not closed when Riposte went out, nor was Riposte's own cooldown checked. After a
+  successful Riposte the preview kept showing it and the rest of the window was spent on presses
+  that could not cast (reported with screenshots). Riposte is now chosen only while it is off
+  cooldown, and the window closes on the send. The same for Surprise Attack and its dodge window.
+
+---
+
 ## v1.2.62 — warlock: refused casts, Shadow Trance switch, channel options
 
 ### 🔧 Warlock
