@@ -35,13 +35,17 @@ function M:BuildBody(ui, parent)
     L:Header("Filler and pet")
     self.fillerDD = L:Dropdown("filler", "Filler", 200, set("filler"))
     self.gapDD = L:Dropdown("dhGapFiller", "Between channels", 200, set("dhGapFiller"))
+    self.dlAltDD = L:Dropdown("dlOutOfRange", "If Drain Life can't reach", 200, set("dlOutOfRange"))
+    self.dhModeDD = L:Dropdown("dhDotMode", "Before Dark Harvest", 200, set("dhDotMode"))
     self.dhDotRow = L:Row{ label = "Top up DoTs before Dark Harvest",
         slider = { key = "dhDot", min = 0, max = 20, step = 1, suffix = "s", onChange = set("dhDotRemain") } }
     self.chanDotRow = L:Row{ label = "Top up DoTs before other channels",
         slider = { key = "chDot", min = 0, max = 20, step = 1, suffix = "s", onChange = set("chanDotRemain") } }
     self.petRow = L:Row{ key = "petAttack", label = "Send pet to attack", onToggle = set("petAttack") }
     self.petMeleeRow = L:Row{ key = "petMeleeOnly", label = "Pet melee only", onToggle = set("petMeleeOnly") }
-    self.nightfallRow = L:Row{ key = "nightfall", label = "Shadow Bolt on Shadow Trance", spell = "Shadow Bolt", onToggle = set("nightfall") }
+    self.nightfallRow = L:Row{ key = "useTrance", label = "Shadow Bolt on Shadow Trance", spell = "Shadow Bolt", onToggle = set("useTrance") }
+    self.moveWaitRow = L:Row{ label = "Wait after moving",
+        slider = { key = "moveWait", min = 0, max = 1, step = 0.1, suffix = "s", onChange = set("moveWait") } }
 
     L:Header("Area (AoE press)")
     self.hellfireRow = L:Row{ key = "useHellfire", label = "Hellfire when the pack is on you", spell = "Hellfire", onToggle = set("useHellfire"),
@@ -66,6 +70,8 @@ function M:BuildBody(ui, parent)
         slider = { key = "sbHp", min = 0, max = 100, step = 5, suffix = "%", onChange = set("shadowburnHp") } }
     self.dsoulRow = L:Row{ key = "useDrainSoul", label = "Drain Soul", spell = "Drain Soul", onToggle = set("useDrainSoul"),
         slider = { key = "dsHp", min = 0, max = 100, step = 5, suffix = "%", onChange = set("drainSoulHp") } }
+    self.dsBreakDotRow = L:Row{ key = "dsBreakDot", label = "Break Drain Soul for an expired DoT", spell = "Drain Soul", onToggle = set("dsBreakDot") }
+    self.dsBreakTranceRow = L:Row{ key = "dsBreakTrance", label = "Break Drain Soul for Shadow Trance", spell = "Drain Soul", onToggle = set("dsBreakTrance") }
     self.shardRow = L:Row{ key = "keepShards", label = "Stop early to keep shards", onToggle = set("keepShards"),
         slider = { key = "shardTarget", min = 1, max = 60, step = 1, suffix = "", onChange = set("shardTarget") } }
     self.dotStopRow = L:Row{ label = "Stop new DoTs below",
@@ -96,9 +102,14 @@ function M:BuildBody(ui, parent)
     ui:Tip(self.coaRow.cb, "Keep Curse of Agony up too", "Malediction lets Curse of Agony run beside your main curse but it expires sooner.", "When on, only Curse of Agony is recast as it falls off. Not used with Curse of Doom or when it already is the main curse.")
     ui:Tip(self.fillerDD, "Filler", "Used when every enabled DoT is up.", "Wand conserves mana, Shadow Bolt and Drain Life spend it. Drain Soul is for a low-level warlock with no wand: a channel, so it yields whenever a DoT would lapse during it.")
     ui:Tip(self.gapDD, "Between channels", "What to use while Dark Harvest is on cooldown. Only applies when Dark Harvest is your filler.", "Only started when nothing needs you during the channel: no DoT about to lapse, no Dark Harvest coming up mid-channel. Otherwise the wand covers the gap.")
+    ui:Tip(self.dlAltDD, "If Drain Life can't reach", "Drain Life (filler or between channels) out of range, or a target that takes no life drain: what goes instead.", "Drain Soul only where it reaches itself. Below the wand mana line, and when nothing else goes, the wand.")
+    ui:Tip(self.dhModeDD, "Before Dark Harvest", "Top up short DoTs: a DoT with less time left than the slider below is renewed early, then Dark Harvest starts.", "Wait for fresh DoTs: nothing is renewed early; Dark Harvest waits until every DoT has that much time left, and the filler between channels runs meanwhile.")
+    ui:Tip(self.moveWaitRow.slider, "Wait after moving", "How long after you stop no channel is started (Drain Life, Drain Soul, Dark Harvest). Instant spells are not affected.", "Lower: fewer idle presses after moving, but more channels broken by the last step. Default 1.0 s.")
+    ui:Tip(self.dsBreakDotRow.cb, "Break Drain Soul for an expired DoT", "A running Drain Soul is stopped when one of your DoTs has run out, and the DoT is put back on.", "Not on a target under the Drain Soul line (the shard) and not below Stop new DoTs. Off by default.")
+    ui:Tip(self.dsBreakTranceRow.cb, "Break Drain Soul for Shadow Trance", "A Shadow Trance proc stops a running Drain Soul for the free Shadow Bolt.", "Not on a target under the Drain Soul line (the shard). Off by default.")
     ui:Tip(self.petRow.cb, "Pet attack", "Send the active pet onto your target.")
     ui:Tip(self.petMeleeRow.cb, "Pet only in melee range", "Send the pet only when the target is within melee range,", "so an accidentally targeted far enemy does not pull the pet away.")
-    ui:Tip(self.nightfallRow.cb, "Shadow Bolt on Shadow Trance", "When the Nightfall proc lights up, fire the free instant Shadow Bolt.", "Auto-enabled when the Nightfall talent is detected; this toggle forces it on otherwise. Only used when the filler is not already Shadow Bolt.")
+    ui:Tip(self.nightfallRow.cb, "Shadow Bolt on Shadow Trance", "When the Nightfall proc lights up, fire the free instant Shadow Bolt.", "On by default. Off: the proc is left alone, talent or not. Only used when the filler is not already Shadow Bolt.")
     ui:Tip(self.hellfireRow.cb, "Hellfire", "On an AoE press with a mob in melee range: channel Hellfire, ahead of Rain of Fire. It burns you too, so only above the health on the slider.", "Not while moving, like every channel.")
     ui:Tip(self.hellfireRow.slider, "Hellfire above", "Your health percent above which Hellfire is used.")
     ui:Tip(self.rofRow.cb, "Rain of Fire at the mouse", "On an AoE press (/sbr run aoe). Lands under the mouse: hold the mouse on the feet of the pack when pressing; with the mouse off any enemy the press skips it. Not while moving.")
@@ -175,6 +186,29 @@ function M:RefreshBody(ui, buf)
     if fcur ~= "Dark Harvest" then gshown, gc = gshown .. " (Dark Harvest only)", ui.COL.grey end
     ui:SetDropdown(self.gapDD, go, gcur, gshown, gc)
 
+    -- Drain Life out of range: the alternative
+    local ao = { { label = "Wand (Shoot)", value = "Shoot" } }
+    if self:KnowsSpell("Drain Soul")  then table.insert(ao, { label = "Drain Soul",  value = "Drain Soul" })  end
+    if self:KnowsSpell("Shadow Bolt") then table.insert(ao, { label = "Shadow Bolt", value = "Shadow Bolt" }) end
+    local acur = buf.dlOutOfRange or "Shoot"
+    local ashown = (acur == "Shoot") and "Wand (Shoot)" or acur
+    local usesDL = fcur == "Drain Life" or (fcur == "Dark Harvest" and gcur == "Drain Life")
+    ui:SetDropdown(self.dlAltDD, ao, acur, usesDL and ashown or (ashown .. " (Drain Life only)"), usesDL and ui.COL.white or ui.COL.grey)
+
+    -- Before Dark Harvest: refresh or wait
+    local mo = { { label = "Top up short DoTs", value = "refresh" }, { label = "Wait for fresh DoTs", value = "wait" } }
+    local mcur = buf.dhDotMode or "refresh"
+    local mshown = (mcur == "wait") and "Wait for fresh DoTs" or "Top up short DoTs"
+    ui:SetDropdown(self.dhModeDD, mo, mcur, (fcur == "Dark Harvest") and mshown or (mshown .. " (Dark Harvest only)"),
+        (fcur == "Dark Harvest") and ui.COL.white or ui.COL.grey)
+    self.dhDotRow.label:SetText((mcur == "wait") and "Dark Harvest needs DoTs with at least" or "Top up DoTs before Dark Harvest")
+
+    local mw = buf.moveWait or 1.0
+    self.moveWaitRow.slider:SetValue(mw)
+    self.moveWaitRow.slider.valText:SetText(string.format("%.1fs", mw))
+    ui:BindCheck(self.dsBreakDotRow, buf.dsBreakDot, "Drain Soul")
+    ui:BindCheck(self.dsBreakTranceRow, buf.dsBreakTrance, "Drain Soul")
+
     ui:BindCheck(self.immoRow, buf.useImmolate)
     ui:BindCheck(self.corrRow, buf.useCorruption)
     ui:BindCheck(self.siphRow, buf.useSiphonLife)
@@ -200,7 +234,7 @@ function M:RefreshBody(ui, buf)
         self.petMeleeRow.cb:Disable()
         ui:Color(self.petMeleeRow.label, ui.COL.grey)
     end
-    ui:BindCheck(self.nightfallRow, buf.nightfall)
+    ui:BindCheck(self.nightfallRow, buf.useTrance ~= false)
     ui:BindCheck(self.rofRow, buf.useRainOfFire, "Rain of Fire")
     ui:BindCheck(self.hellfireRow, buf.useHellfire, "Hellfire")
     self.hellfireRow.slider:SetValue(buf.hellfireHp or 50); self.hellfireRow.slider.valText:SetText((buf.hellfireHp or 50) .. "%")

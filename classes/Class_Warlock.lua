@@ -47,7 +47,7 @@ local M = Aegis_SBR:NewClassModule("WARLOCK")
 M.uiTitle = "Warlock"
 -- Rotate runs under Aegis_SBR:Preview without casting (see Pick/Later).
 M.previewReady = true
-M.uiHeight = 1050
+M.uiHeight = 1190
 M.meleeAutoAttack = false   -- caster, no white melee swing
 
 -- Talent that turns on the free instant Shadow Bolt proc (Shadow Trance).
@@ -633,6 +633,19 @@ function M:NormalizeProfile(c)
     if c.dhDotRemain == nil then c.dhDotRemain = 10 end
     if c.chanDotRemain == nil then c.chanDotRemain = 5 end
     if c.nightfall == nil then c.nightfall = false end
+    -- Replaces "nightfall" as the switch (that one could only force it on).
+    -- On by default; the old stored false was the default, not a choice.
+    if c.useTrance == nil then c.useTrance = true end
+    -- Drain Life (filler or between channels) refused for range or a target
+    -- that takes no life drain: "Shoot", "Drain Soul" or "Shadow Bolt".
+    if c.dlOutOfRange == nil then c.dlOutOfRange = "Shoot" end
+    -- A running Drain Soul may be broken for an expired DoT / Shadow Trance.
+    if c.dsBreakDot == nil then c.dsBreakDot = false end
+    if c.dsBreakTrance == nil then c.dsBreakTrance = false end
+    -- Before Dark Harvest: "refresh" short DoTs, or "wait" until they are fresh.
+    if c.dhDotMode == nil then c.dhDotMode = "refresh" end
+    -- Seconds after moving before a channel may start.
+    if c.moveWait == nil then c.moveWait = 1.0 end
     -- On by default: an AoE press has nothing else to do in this module.
     if c.useRainOfFire == nil then c.useRainOfFire = true end
     if c.drainLifeSustain == nil then c.drainLifeSustain = false end
@@ -801,6 +814,67 @@ local MOVE_BUFFER = 1.0
 -- moving. The press waits instead.
 local function MoveRefusal(why) return why == "moving" or why == "just moved" end
 
+-- The player's "Wait after moving" (0 to 1 s), MOVE_BUFFER without a profile.
+function M:MoveWait()
+    local cfg = Aegis_SBR:GetActiveProfile()
+    local v = cfg and cfg.moveWait
+    if v == nil then return MOVE_BUFFER end
+    return v
+end
+
+-- Drain Life refused for range or a target that takes no life drain: the
+-- player's choice instead of the wand, while mana is above the wand line.
+-- Drain Soul only where it reaches itself (Queue refuses it otherwise).
+function M:DrainLifeAlt(cfg, name)
+    if name ~= "Drain Life" then return false end
+    local why = self:ChannelRefusal(name)
+    if why ~= "out of range" and why ~= "target takes no life drain" then return false end
+    if self:ManaPct() < (cfg.wandManaFloor or 15) then return false end
+    local alt = cfg.dlOutOfRange or "Shoot"
+    if alt == "Drain Soul" and self:KnowsSpell("Drain Soul") and not self:DrainSoulMustStop(cfg) then
+        if self:Queue("Drain Soul", "Drain Life out of range") then return true end
+    elseif alt == "Shadow Bolt" and self:KnowsSpell("Shadow Bolt") then
+        if self:Queue("Shadow Bolt", "Drain Life out of range") then return true end
+    end
+    return false
+end
+
+-- Break a running Drain Soul? Returns the reason, or nil. Never on a target
+-- under the Drain Soul line (the shard), never in the DoT stop phase.
+function M:DrainSoulBreak(cfg)
+    if not (cfg.dsBreakTrance or cfg.dsBreakDot) then return nil end
+    local thp = self:TargetHPPct()
+    if cfg.useDrainSoul and thp and thp <= (cfg.drainSoulHp or 0) then return nil end
+    if cfg.dsBreakTrance and cfg.useTrance ~= false and self:KnowsSpell("Shadow Bolt")
+        and self:ShadowTranceUp() and not self.stConsumed then
+        return "Shadow Trance"
+    end
+    if cfg.dsBreakDot then
+        local stop = cfg.dotStopHp or 0
+        if stop > 0 and thp and thp <= stop then return nil end
+        local list = {}
+        if cfg.useImmolate then table.insert(list, "Immolate") end
+        if cfg.curse and cfg.curse ~= "" then table.insert(list, cfg.curse) end
+        if cfg.useCorruption then table.insert(list, "Corruption") end
+        if cfg.useSiphonLife then table.insert(list, "Siphon Life") end
+        if cfg.coaSecondary and cfg.curse ~= "Curse of Agony" and cfg.curse ~= "Curse of Doom" then
+            table.insert(list, "Curse of Agony")
+        end
+        local tid = tostring(self:TargetId())
+        for i = 1, table.getn(list) do
+            local sp = list[i]
+            local tex = self.dotTex[sp] or self:CurseTex(sp)
+            if self:KnowsSpell(sp) and (tex or Aegis_SBR:CanResolveDebuffNames())
+                and not self:TargetDebuffUp(sp, tex) and not self:DotImmune(sp)
+                and not self.dotHold[tid .. "|" .. sp]
+                and not (sp == "Siphon Life" and self:LifeDrainImmune()) then
+                return sp .. " expired"
+            end
+        end
+    end
+    return nil
+end
+
 function M:ChannelRefusal(name)
     if not M.CHANNELED[name] then return nil end
     -- A school lockout (interrupted while casting) is not a debuff: the client
@@ -811,7 +885,7 @@ function M:ChannelRefusal(name)
     -- And not in the first second after stopping: the movement reading lags a
     -- sample, and a channel sent on the stop was broken by the last step -
     -- reported as Dark Harvest tried over and over while moving around.
-    if Aegis_SBR.MovedWithin and Aegis_SBR:MovedWithin(MOVE_BUFFER) then return "just moved" end
+    if Aegis_SBR.MovedWithin and Aegis_SBR:MovedWithin(self:MoveWait()) then return "just moved" end
     if M.TARGET_CHANNELS[name] and not Aegis_SBR:SpellReaches(name, "target") then return "out of range" end
     if name == "Drain Life" and self:LifeDrainImmune() then return "target takes no life drain" end
     return nil
@@ -1046,7 +1120,7 @@ end
 -- two never contradict each other.
 function M:HardCastBoltOK(cfg)
     if cfg.filler == "Shadow Bolt" then return true end
-    return not (cfg.nightfall or self:HasNightfall())
+    return not (cfg.useTrance ~= false and self:HasNightfall())
 end
 
 -- True while a Dark Harvest send that produced no channel is still too recent to
@@ -1742,6 +1816,22 @@ function M:ForgetDot(targetId, spellName)
     Aegis_SBR.debuffLedger[tostring(targetId) .. "|" .. spellName] = nil
 end
 
+-- A send the client refused (range, line of sight, facing, moving) or never
+-- took did not happen: every mark it put down goes - the throttle, the
+-- pending send, the "ours" record and the send count of the unseen check.
+-- Left standing they read as a DoT on its way, held the rotation, and two
+-- refusals out of range counted as "sent twice, never seen".
+function M:UndoDotSend(targetId, spellName)
+    self.dotThrottle[spellName] = nil
+    self.dotPending[spellName] = nil
+    self:ForgetDot(targetId, spellName)
+    local key = tostring(targetId) .. "|" .. spellName
+    local n = self.dotLanded[key]
+    if n then
+        if n <= 1 then self.dotLanded[key] = nil else self.dotLanded[key] = n - 1 end
+    end
+end
+
 function M:DotIsMine(spellName)
     return Aegis_SBR:DebuffMine(spellName, self:TargetId())
 end
@@ -1759,6 +1849,15 @@ end
 function M:ApplyDot(spellName, texFrag, interval)
     interval = interval or 3
     local dotKey = tostring(self:TargetId()) .. "|" .. spellName
+    do
+        local tid = self:TargetId()
+        local r0, p0 = self.dotThrottle[spellName], self.dotPending[spellName]
+        local sentT = (p0 and p0.id == tid and p0.t) or (r0 and r0.id == tid and r0.t)
+        if sentT and Aegis_SBR.SpellRefusedSince and Aegis_SBR:SpellRefusedSince(spellName, sentT) then
+            if self:Tracing() then self:Trace(spellName .. " refused by the client - send undone") end
+            self:UndoDotSend(tid, spellName)
+        end
+    end
     if self.sharedCurse[spellName] and self:TargetDebuffUp(spellName, texFrag)
         and not self:DotIsMine(spellName) then
         if self:Tracing() then self:Trace(spellName .. " up (shared, another warlock's)") end
@@ -1778,6 +1877,9 @@ function M:ApplyDot(spellName, texFrag, interval)
     if hold then
         if GetTime() < hold.untilT
             and not (hold.capped and Aegis_SBR:TargetDebuffCount() < DEBUFF_CAP) then
+            if self:Tracing() then
+                self:Trace(string.format("%s paused, %.1fs left", spellName, hold.untilT - GetTime()))
+            end
             return "up"
         end
         self.dotHold[dotKey] = nil
@@ -1808,8 +1910,14 @@ function M:ApplyDot(spellName, texFrag, interval)
     end
     -- Immune to this one: report it as handled so the DoT chain moves on to the
     -- next spell instead of stopping here for the rest of the fight.
-    if self:DotImmune(spellName) then return "up" end
-    if spellName == "Siphon Life" and self:LifeDrainImmune() then return "up" end
+    if self:DotImmune(spellName) then
+        if self:Tracing() then self:Trace(spellName .. " skipped: target immune") end
+        return "up"
+    end
+    if spellName == "Siphon Life" and self:LifeDrainImmune() then
+        if self:Tracing() then self:Trace(spellName .. " skipped: target immune to life drain") end
+        return "up"
+    end
     -- Moving, and this one is not instant: skip it and let the chain carry on to
     -- the DoTs that ARE instant, then to the filler.
     --
@@ -1891,6 +1999,12 @@ function M:ApplyDot(spellName, texFrag, interval)
     -- About to re-send. Two confirmed casts on this target with nothing ever
     -- read back is an unannounced immunity - handled, not re-sent.
     if self:NoteDotUnseen(spellName, id) then return "up" end
+    -- Out of range by the client's own answer: not sent, so nothing is
+    -- stamped and nothing has to be undone.
+    if not Aegis_SBR:SpellReaches(spellName, "target") then
+        if self:Tracing() then self:Trace(spellName .. " out of range, not sent") end
+        return "up"
+    end
     -- Refused outright (the school locked out after an interrupt, or the spell
     -- on a cooldown of its own): nothing this press can do about this DoT, so
     -- the ladder goes on and the press ends at the wand rather than here.
@@ -2289,10 +2403,15 @@ function M:Rotate(cfg)
     if M.sentAt and not answered and M.sentSpell then
         local sp = M.sentSpell
         if self:Tracing() then self:Trace(sp .. " sent, never taken - dropping it") end
+        local tidNT = self:TargetId()
         self:Later(function()
             M.sentAt = nil
             self.dotThrottle[sp] = nil
             self.dotPending[sp] = nil
+            self:UndoDotSend(tidNT, sp)
+            -- A Shadow Bolt off Shadow Trance that never went out did not
+            -- spend the proc.
+            if sp == "Shadow Bolt" then self.stConsumed = false end
             -- The dead send stamped busyUntil as if it had gone out. It did
             -- not, so the client has been idle since the send it was queued
             -- behind ended - which is what lets the re-send go out direct.
@@ -2337,6 +2456,11 @@ function M:Rotate(cfg)
             -- At the shard cap: the kill inside the channel would make one more.
             SpellStopCasting()
             why = "stopped at the shard cap, target about to die"
+        elseif self.chanSpell == "Drain Soul" and self:DrainSoulBreak(cfg) then
+            -- Switched on by the player: an expired DoT or a Shadow Trance proc
+            -- is worth more than the rest of the channel.
+            why = "broken for " .. self:DrainSoulBreak(cfg)
+            SpellStopCasting()
         elseif held < limit then
             if self:Tracing() then
                 self:Trace(string.format("STALL channel %.1fs of %.1fs (%s)",
@@ -2410,7 +2534,9 @@ function M:Rotate(cfg)
     -- Past the channel guards, so nothing is running that this could clip.
     self:StopStrayWand()
 
-    local nightfall = cfg.nightfall or self:HasNightfall()
+    -- "Shadow Bolt on Shadow Trance": off means off, talent or not. Without
+    -- the talent there is no proc, so on needs no talent check.
+    local nightfall = cfg.useTrance ~= false
 
     -- P0 Nightfall reaction (highest priority): spend the free instant Shadow
     -- Bolt the moment Shadow Trance procs. This costs no mana, no GCD beyond
@@ -2434,6 +2560,13 @@ function M:Rotate(cfg)
         -- Releasing the latch is TranceTick's job, above every guard. All that
         -- is left here is the decision to spend the proc.
         if self:ShadowTranceUp() then
+            -- The proc counts as spent only when the bolt went out: refused
+            -- (out of range, line of sight), it is still there to use.
+            if self.stConsumed and self.stConsumedAt and Aegis_SBR.SpellRefusedSince
+                and Aegis_SBR:SpellRefusedSince("Shadow Bolt", self.stConsumedAt - 0.5) then
+                self.stConsumed = false
+                if self:Tracing() then self:Trace("trance bolt refused - proc still free") end
+            end
             if self:Tracing() then
                 self:Trace(string.format("trance up spent=%s tl=%s",
                     self.stConsumed and "Y" or "n",
@@ -2704,7 +2837,26 @@ function M:Rotate(cfg)
         -- Moving is handled here rather than at the Queue below, because that
         -- branch returns either way: refused there, the press would be spent on
         -- nothing instead of falling through to the gap filler.
-        if self:OwnCDReady("Dark Harvest") and not self:Moving() and not self:DHRetryHeld() then
+        -- "Wait for fresh DoTs": no early refresh; Dark Harvest is skipped until
+        -- every DoT has the margin, and the gap filler runs meanwhile. The DoT
+        -- that is short gets renewed when it runs out, then Dark Harvest goes.
+        local dhWaitFor = nil
+        if cfg.dhDotMode == "wait" and not dotsSuppressed and self:OwnCDReady("Dark Harvest") then
+            local need = self:DHMinDotRemain(cfg)
+            for i = 1, table.getn(order) do
+                local sp = order[i][1]
+                if self:KnowsSpell(sp) then
+                    local remain = self:DotRemaining(sp)
+                    if remain and remain < need and (not dhWaitFor or remain < dhWaitFor) then
+                        dhWaitFor = remain
+                        if self:Tracing() then
+                            self:Trace(string.format("Dark Harvest waits: %s has %.1fs of %.1fs", sp, remain, need))
+                        end
+                    end
+                end
+            end
+        end
+        if not dhWaitFor and self:OwnCDReady("Dark Harvest") and not self:Moving() and not self:DHRetryHeld() then
             -- Every enabled DoT is already up at this point (the loop above
             -- only falls through once none of them needed casting). Before
             -- committing to the channel, make sure none of them will fall off
@@ -2819,6 +2971,9 @@ function M:Rotate(cfg)
             -- While a failed send backs off, Dark Harvest is not coming back
             -- before the backoff ends whatever its cooldown says.
             local dhBack = self:OwnCDLeft("Dark Harvest")
+            -- Waiting for fresh DoTs: Dark Harvest comes back when the short
+            -- one has run out and been renewed.
+            if dhWaitFor and dhWaitFor > dhBack then dhBack = dhWaitFor end
             if self.dhFailedAt then
                 local left = DH_RETRY_BACKOFF - (GetTime() - self.dhFailedAt)
                 if left > dhBack then dhBack = left end
@@ -2829,6 +2984,7 @@ function M:Rotate(cfg)
                 if self:Queue(gap, "gap channel") then return end
                 -- Refused (moving, out of range, locked out - see ChannelRefusal).
                 if MoveRefusal(self:ChannelRefusal(gap)) then return end
+                if self:DrainLifeAlt(cfg, gap) then return end
                 if self:HasWand() and not self:Wanding() then
                     self:Shoot("wanding, channel refused")
                     return
@@ -2954,6 +3110,7 @@ function M:Rotate(cfg)
         -- no life drain. The wand is the one ranged attack that costs nothing
         -- to give up - except for movement, where it cannot shoot either.
         if MoveRefusal(self:ChannelRefusal(filler)) then return end
+        if self:DrainLifeAlt(cfg, filler) then return end
         if self:HasWand() and not self:Wanding() then self:Shoot("wanding, channel refused") end
     elseif filler then
         if self:Queue(filler, "filler") then return end

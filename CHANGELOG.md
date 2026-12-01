@@ -4,6 +4,40 @@ All notable changes to **Aegis: Single Button Rotation** (formerly **AutoRota**)
 
 ---
 
+## v1.2.62 — warlock: refused casts, Shadow Trance switch, channel options
+
+### 🔧 Warlock
+
+From a tester's logs and videos, and his suggestions.
+
+- **Refused casts undone:** a DoT the client refused (out of range, line of sight, facing,
+  moving) only lost its throttle; the pending mark, the "ours" record and the send count of the
+  unseen check stayed. The preview jumped ahead, the rotation waited up to three seconds for a
+  DoT that was never cast, and two refusals out of range counted as "sent twice, never seen"
+  (15 s pause). A refused send, or one the client never took, is now undone completely.
+- **Range before sending:** a DoT is not sent while the client reports the target out of its
+  range (trace `out of range, not sent`).
+- **Shadow Trance:** a Shadow Bolt off the proc that was refused or never taken marked the proc
+  as spent; it now stays free.
+- **Shadow Trance switch honoured:** the proc was used whenever the switch was on *or* the
+  Nightfall talent was found, so it could not be switched off with the talent. The switch
+  (now `useTrance`, on by default) decides alone; the old stored value is not carried over.
+- **Silent skips traced:** a DoT skipped for immunity, life-drain immunity or the unseen pause
+  writes a trace line.
+- **If Drain Life can't reach** (new, default Wand): Drain Life as filler or between channels,
+  out of range or on a target that takes no life drain, can fall back to Drain Soul (where it
+  reaches) or Shadow Bolt; the wand below the wand mana line or when nothing else goes.
+- **Break Drain Soul for an expired DoT / for Shadow Trance** (new, both off): a running Drain
+  Soul is stopped to put a DoT back on that is no longer on the target, or for the free Shadow
+  Bolt. Never on a target under the Drain Soul line, never below Stop new DoTs.
+- **Before Dark Harvest** (new): *Top up short DoTs* (as before) or *Wait for fresh DoTs* - no
+  early refresh; Dark Harvest waits until every DoT has the slider's time left, the filler
+  between channels runs meanwhile.
+- **Wait after moving** (new slider, 0-1 s, default 1.0): how long after stopping no channel
+  starts. Was a fixed second.
+
+---
+
 ## v1.2.61 — warlock: shared curses
 
 ### 🔧 Warlock
