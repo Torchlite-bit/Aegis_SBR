@@ -1865,6 +1865,18 @@ function M:ApplyDot(spellName, texFrag, interval)
         return "up"
     end
     if self:TargetDebuffUp(spellName, texFrag) and self:DotIsMine(spellName) then
+        -- The ledger's end is the duration table's guess. Where ClassicAPI
+        -- reads our own copy with a real remaining time, that time wins: a
+        -- raid log had every DoT about a fifth shorter than the table (food,
+        -- items, haste - whatever the cause), and for those seconds another
+        -- warlock's copy on the target passed for ours.
+        if Aegis_SBR.TargetDebuffMine and Aegis_SBR:TargetDebuffMine(spellName) == true then
+            local left = Aegis_SBR:TargetDebuffRemaining(spellName)
+            if left then
+                local tid = self:TargetId()
+                self:Later(function() Aegis_SBR:NoteDebuffApplied(tid, spellName, left) end)
+            end
+        end
         self.dotSeenEver[spellName] = true
         self.dotLanded[dotKey] = nil
         self.dotSeenOn[dotKey] = true
@@ -2562,8 +2574,13 @@ function M:Rotate(cfg)
         if self:ShadowTranceUp() then
             -- The proc counts as spent only when the bolt went out: refused
             -- (out of range, line of sight), it is still there to use.
-            if self.stConsumed and self.stConsumedAt and Aegis_SBR.SpellRefusedSince
-                and Aegis_SBR:SpellRefusedSince("Shadow Bolt", self.stConsumedAt - 0.5) then
+            -- Only a refusal that arrived AFTER this send counts, and only on a
+            -- real press. With half a second of lead, the late refusal of the
+            -- previous (refused) attempt freed a proc that had just been spent,
+            -- and the preview, running this too, kept showing Shadow Bolt.
+            if not Aegis_SBR.deciding and self.stConsumed and self.stConsumedAt
+                and Aegis_SBR.SpellRefusedSince
+                and Aegis_SBR:SpellRefusedSince("Shadow Bolt", self.stConsumedAt) then
                 self.stConsumed = false
                 if self:Tracing() then self:Trace("trance bolt refused - proc still free") end
             end
@@ -2572,7 +2589,15 @@ function M:Rotate(cfg)
                     self.stConsumed and "Y" or "n",
                     self:TranceTimeLeft() and string.format("%.1f", self:TranceTimeLeft()) or "?"))
             end
-            if not self.stConsumed then
+            -- Out of range: not sent. The proc stays free, the rest of the
+            -- rotation runs; the bolt goes once the target is in reach. Sent
+            -- anyway, every press went into a refusal for as long as the
+            -- player stood too far away.
+            local reach = Aegis_SBR:SpellReaches("Shadow Bolt", "target")
+            if not self.stConsumed and not reach and self:Tracing() then
+                self:Trace("trance bolt out of range, not sent")
+            end
+            if not self.stConsumed and reach then
                 -- Instant off the proc, so it occupies the client for a global
                 -- cooldown and not for Shadow Bolt's three seconds.
                 local r = self:Queue("Shadow Bolt", "Nightfall proc", 0)
