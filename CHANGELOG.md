@@ -4,6 +4,26 @@ All notable changes to **Aegis: Single Button Rotation** (formerly **AutoRota**)
 
 ---
 
+## v1.2.65 — warlock: own DoT timers, Shadow Trance range and preview
+
+### 🔧 Warlock
+
+From a tester's raid log and video.
+
+- **Another warlock's DoT taken for yours:** whether a DoT is yours ended after the listed
+  duration, but in the log every DoT ran about a fifth shorter. For those seconds another
+  warlock's Curse of Agony or Siphon Life on the target counted as yours and yours was not put
+  back. With ClassicAPI the end now comes from the server's timer for your copy.
+- **Shadow Trance out of range:** the free Shadow Bolt was sent on every press and refused while
+  the target was out of range, and nothing else ran. It now waits until the target is in range
+  (trace `trance bolt out of range, not sent`); the rest of the rotation carries on, the proc
+  stays free.
+- **Shadow Bolt kept showing after the proc was spent:** a late refusal of an earlier, refused
+  attempt marked the proc as free again, and the *Next ability* window kept showing Shadow Bolt.
+  Only a refusal after the send counts now, and only on a real press.
+
+---
+
 ## v1.2.64 — rogue: Riposte after a parry, Extra attacks on every spec tab
 
 ### 🔧 Rogue
