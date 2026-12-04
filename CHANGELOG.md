@@ -4,6 +4,29 @@ All notable changes to **Aegis: Single Button Rotation** (formerly **AutoRota**)
 
 ---
 
+## v1.2.66 — warlock: Drain Soul break per DoT, no idle wait before Dark Harvest
+
+### 🔧 Warlock
+
+From a tester's log and video, compared against another warlock addon.
+
+- **Idle before Dark Harvest:** with *Wait for fresh DoTs* and Drain Soul between channels,
+  nothing was cast while Dark Harvest waited for a short DoT to run out: Drain Soul would have
+  run past Dark Harvest's return, and the wand was held back for Drain Soul. Two to three seconds,
+  several times a fight. If the break switch for that DoT is on, Drain Soul now runs until the DoT
+  runs out, is broken there, the DoT goes back on and Dark Harvest follows.
+- **Break Drain Soul per DoT:** *Break Drain Soul for an expired DoT* is now four switches:
+  Corruption, Curse of Agony, Siphon Life, Immolate. A profile that had the old switch on has all
+  four on. A main curse other than Curse of Agony no longer breaks Drain Soul.
+- **Real channel length:** the game reports each channel's length when it starts, haste
+  included. That length is now used for when Dark Harvest is back, whether a channel between
+  them would overrun it, and the running channel's own guard. Before, the lengths came from a
+  table and talents only.
+- **auto** for the Dark Harvest DoT slider (far left): the DoTs need as much time left as Dark
+  Harvest's channel takes.
+
+---
+
 ## v1.2.65 — warlock: own DoT timers, Shadow Trance range and preview
 
 ### 🔧 Warlock

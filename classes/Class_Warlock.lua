@@ -209,6 +209,20 @@ wlChannelFrame:SetScript("OnEvent", function()
         else
             M.chanSpell = Aegis_SBR.lastSpell
         end
+        -- The client says how long this channel runs: arg1, in milliseconds,
+        -- talents and haste included. Kept for this channel's own guard and,
+        -- per spell, for the estimates that look ahead - when Dark Harvest is
+        -- back, whether a gap channel overruns it, and the "auto" margin. The
+        -- table lengths were a talent-only guess: a tester's Dark Harvest ran
+        -- about 6.5s against the 7.5s computed.
+        local ms = tonumber(arg1)
+        M.chanLen = nil
+        if ms and ms > 500 and ms < 20000 then
+            M.chanLen = ms / 1000
+            if M.chanSpell and M.CHANNELED[M.chanSpell] then
+                M.chanLenSeen[M.chanSpell] = M.chanLen
+            end
+        end
         -- The channel announced itself, so the send is no longer pending.
         M.lastChannelSentAt = nil
         -- Evidence that Dark Harvest is really channelling, which is what its
@@ -216,6 +230,9 @@ wlChannelFrame:SetScript("OnEvent", function()
         if M.chanSpell == "Dark Harvest" then
             M.dhChannelSeen = true
             M.dhFailedAt = nil
+            -- Its guard was stamped at the send with the estimate; the real
+            -- length replaces it.
+            if M.dhEnd and M.chanLen then M.dhEnd = M.chanStart + M.chanLen end
         end
     elseif event == "SPELLCAST_CHANNEL_STOP" then
         -- Read before the flags are cleared: this stop belongs to whatever
@@ -229,6 +246,7 @@ wlChannelFrame:SetScript("OnEvent", function()
         if M.chanSpell == "Dark Harvest" then M.dhEnd = nil end
         M.channeling = false
         M.chanSpell = nil
+        M.chanLen = nil
         ReleaseBusy()
     else
         -- A cast ended, one way or another. Nothing is left in the queue to
@@ -639,8 +657,15 @@ function M:NormalizeProfile(c)
     -- Drain Life (filler or between channels) refused for range or a target
     -- that takes no life drain: "Shoot", "Drain Soul" or "Shadow Bolt".
     if c.dlOutOfRange == nil then c.dlOutOfRange = "Shoot" end
-    -- A running Drain Soul may be broken for an expired DoT / Shadow Trance.
-    if c.dsBreakDot == nil then c.dsBreakDot = false end
+    -- A running Drain Soul may be broken for an expired DoT, chosen per DoT,
+    -- or for Shadow Trance. The four DoT switches replace the single dsBreakDot;
+    -- a profile that had it keeps that choice on all four.
+    local oldBreak = c.dsBreakDot and true or false
+    if c.dsBreakCorruption == nil then c.dsBreakCorruption = oldBreak end
+    if c.dsBreakCoA == nil then c.dsBreakCoA = oldBreak end
+    if c.dsBreakSiphonLife == nil then c.dsBreakSiphonLife = oldBreak end
+    if c.dsBreakImmolate == nil then c.dsBreakImmolate = oldBreak end
+    c.dsBreakDot = nil
     if c.dsBreakTrance == nil then c.dsBreakTrance = false end
     -- Before Dark Harvest: "refresh" short DoTs, or "wait" until they are fresh.
     if c.dhDotMode == nil then c.dhDotMode = "refresh" end
@@ -839,37 +864,56 @@ function M:DrainLifeAlt(cfg, name)
     return false
 end
 
+-- The player's switch per DoT for breaking a running Drain Soul.
+local DS_BREAK_KEY = {
+    ["Corruption"]     = "dsBreakCorruption",
+    ["Curse of Agony"] = "dsBreakCoA",
+    ["Siphon Life"]    = "dsBreakSiphonLife",
+    ["Immolate"]       = "dsBreakImmolate",
+}
+
+-- May a running Drain Soul be broken for this DoT right now? Its switch is on,
+-- and the target is neither under the Drain Soul line (the shard) nor under
+-- Stop new DoTs.
+function M:DSBreakForDot(cfg, sp)
+    local key = DS_BREAK_KEY[sp]
+    if not (key and cfg[key]) then return false end
+    local thp = self:TargetHPPct()
+    if cfg.useDrainSoul and thp and thp <= (cfg.drainSoulHp or 0) then return false end
+    local stop = cfg.dotStopHp or 0
+    if stop > 0 and thp and thp <= stop then return false end
+    return true
+end
+
 -- Break a running Drain Soul? Returns the reason, or nil. Never on a target
 -- under the Drain Soul line (the shard), never in the DoT stop phase.
 function M:DrainSoulBreak(cfg)
-    if not (cfg.dsBreakTrance or cfg.dsBreakDot) then return nil end
+    if not (cfg.dsBreakTrance or cfg.dsBreakCorruption or cfg.dsBreakCoA
+        or cfg.dsBreakSiphonLife or cfg.dsBreakImmolate) then return nil end
     local thp = self:TargetHPPct()
     if cfg.useDrainSoul and thp and thp <= (cfg.drainSoulHp or 0) then return nil end
     if cfg.dsBreakTrance and cfg.useTrance ~= false and self:KnowsSpell("Shadow Bolt")
         and self:ShadowTranceUp() and not self.stConsumed then
         return "Shadow Trance"
     end
-    if cfg.dsBreakDot then
-        local stop = cfg.dotStopHp or 0
-        if stop > 0 and thp and thp <= stop then return nil end
-        local list = {}
-        if cfg.useImmolate then table.insert(list, "Immolate") end
-        if cfg.curse and cfg.curse ~= "" then table.insert(list, cfg.curse) end
-        if cfg.useCorruption then table.insert(list, "Corruption") end
-        if cfg.useSiphonLife then table.insert(list, "Siphon Life") end
-        if cfg.coaSecondary and cfg.curse ~= "Curse of Agony" and cfg.curse ~= "Curse of Doom" then
-            table.insert(list, "Curse of Agony")
-        end
-        local tid = tostring(self:TargetId())
-        for i = 1, table.getn(list) do
-            local sp = list[i]
-            local tex = self.dotTex[sp] or self:CurseTex(sp)
-            if self:KnowsSpell(sp) and (tex or Aegis_SBR:CanResolveDebuffNames())
-                and not self:TargetDebuffUp(sp, tex) and not self:DotImmune(sp)
-                and not self.dotHold[tid .. "|" .. sp]
-                and not (sp == "Siphon Life" and self:LifeDrainImmune()) then
-                return sp .. " expired"
-            end
+    local list = {}
+    if cfg.useImmolate then table.insert(list, "Immolate") end
+    if cfg.curse == "Curse of Agony" then table.insert(list, "Curse of Agony") end
+    if cfg.useCorruption then table.insert(list, "Corruption") end
+    if cfg.useSiphonLife then table.insert(list, "Siphon Life") end
+    if cfg.coaSecondary and cfg.curse ~= "Curse of Agony" and cfg.curse ~= "Curse of Doom" then
+        table.insert(list, "Curse of Agony")
+    end
+    local tid = tostring(self:TargetId())
+    for i = 1, table.getn(list) do
+        local sp = list[i]
+        local tex = self.dotTex[sp] or self:CurseTex(sp)
+        if self:DSBreakForDot(cfg, sp) and self:KnowsSpell(sp)
+            and (tex or Aegis_SBR:CanResolveDebuffNames())
+            and not self:TargetDebuffUp(sp, tex) and not self:DotImmune(sp)
+            and not self.dotHold[tid .. "|" .. sp]
+            and not (sp == "Siphon Life" and self:LifeDrainImmune()) then
+            return sp .. " expired"
         end
     end
     return nil
@@ -1190,12 +1234,17 @@ end
 -- at rank 2, i.e. the same 6% cut). Use this instead of DH_CHANNEL_BASE
 -- anywhere the actual channel length matters.
 function M:DHChannelLength()
+    -- Measured from the last cast where there is one (see CHANNEL_START).
+    local seen = M.chanLenSeen["Dark Harvest"]
+    if seen then return seen end
     return DH_CHANNEL_BASE * (1 - self:RapidDeteriorationPct() / 100)
 end
 
 -- Drain Soul's channel length, scaled by Rapid Deterioration exactly like Dark
 -- Harvest's (see DS_CHANNEL_BASE for the in-game confirmation).
 function M:DSChannelLength()
+    local seen = M.chanLenSeen["Drain Soul"]
+    if seen then return seen end
     return DS_CHANNEL_BASE * (1 - self:RapidDeteriorationPct() / 100)
 end
 
@@ -1272,6 +1321,8 @@ local CONFIRM_FACTOR = 3
 local CONFIRM_DECAY = 0.97
 
 M.confirmSeen = 0
+-- Channel lengths as the client reported them at the last start, per spell.
+M.chanLenSeen = {}
 
 function M:NoteConfirmLatency(dt)
     if not dt or dt < 0 then return end
@@ -1293,6 +1344,7 @@ function M:ChannelLength(name)
     if not name then return nil end
     if name == "Dark Harvest" then return self:DHChannelLength() end
     if name == "Drain Soul"   then return self:DSChannelLength() end
+    if M.chanLenSeen[name] then return M.chanLenSeen[name] end
     local b = CHANNEL_BASE[name]
     if not b then return nil end
     if CHANNEL_TALENTED[name] then
@@ -1308,6 +1360,9 @@ end
 -- to about ten seconds - and that number is now the slider's default rather than
 -- the only option.
 function M:DHMinDotRemain(cfg)
+    -- Below 0 is "auto": the channel's own length, measured where it has been
+    -- cast before. A DoT with that much left runs the whole channel.
+    if cfg and cfg.dhDotRemain and cfg.dhDotRemain < 0 then return self:DHChannelLength() end
     if cfg and cfg.dhDotRemain then return cfg.dhDotRemain end
     return self:DHChannelLength() * (1 + DH_TICK_BOOST)
 end
@@ -1601,11 +1656,11 @@ end
 -- rather than a yes/no lets the caller top it up, which is what Dark Harvest
 -- has done since v1.2.6 - the other channels used to ride the wand until the
 -- danger passed instead, which is the behaviour being removed here.
-function M:DotLapsingWithin(order, len, dotsSuppressed)
+function M:DotLapsingWithin(order, len, dotsSuppressed, isExempt)
     if dotsSuppressed then return nil end
     for i = 1, table.getn(order) do
         local sp = order[i][1]
-        if self:KnowsSpell(sp) then
+        if self:KnowsSpell(sp) and not (isExempt and isExempt(sp)) then
             local remain = self:DotRemaining(sp)
             if remain and remain < len then return sp, remain end
         end
@@ -2439,7 +2494,9 @@ function M:Rotate(cfg)
 
     if self.channeling and self.chanStart then
         local held = GetTime() - self.chanStart
-        local expect = self:ChannelLength(self.chanSpell)
+        -- This channel's own reported length first: the last one of the same
+        -- spell may have run under a haste effect that is gone now.
+        local expect = self.chanLen or self:ChannelLength(self.chanSpell)
         local limit = expect and (expect + CHANNEL_GRACE) or 16
 
         -- Moving breaks a channel outright - it is why Queue refuses to START
@@ -2486,6 +2543,7 @@ function M:Rotate(cfg)
         -- re-decide the same way.
         self.channeling = false
         self.chanSpell = nil
+        self.chanLen = nil
         self.dhEnd = nil
         if self:Tracing() then
             self:Trace(string.format("channel %s after %.1fs", why, held))
@@ -2865,7 +2923,7 @@ function M:Rotate(cfg)
         -- "Wait for fresh DoTs": no early refresh; Dark Harvest is skipped until
         -- every DoT has the margin, and the gap filler runs meanwhile. The DoT
         -- that is short gets renewed when it runs out, then Dark Harvest goes.
-        local dhWaitFor = nil
+        local dhWaitFor, dhWaitSpell = nil, nil
         if cfg.dhDotMode == "wait" and not dotsSuppressed and self:OwnCDReady("Dark Harvest") then
             local need = self:DHMinDotRemain(cfg)
             for i = 1, table.getn(order) do
@@ -2873,7 +2931,7 @@ function M:Rotate(cfg)
                 if self:KnowsSpell(sp) then
                     local remain = self:DotRemaining(sp)
                     if remain and remain < need and (not dhWaitFor or remain < dhWaitFor) then
-                        dhWaitFor = remain
+                        dhWaitFor, dhWaitSpell = remain, sp
                         if self:Tracing() then
                             self:Trace(string.format("Dark Harvest waits: %s has %.1fs of %.1fs", sp, remain, need))
                         end
@@ -2969,7 +3027,16 @@ function M:Rotate(cfg)
             -- The gap channel does nothing for the DoTs, so this asks the
             -- player's margin for ordinary channels - NOT the channel's length,
             -- which is still what the overrun test below needs.
-            local lapsing = self:DotLapsingWithin(order, cfg.chanDotRemain or 0, dotsSuppressed)
+            -- Waiting for fresh DoTs, on a DoT the player lets break Drain
+            -- Soul: Drain Soul runs until that DoT has run out, the channel
+            -- guard breaks it there, the DoT goes back on and Dark Harvest
+            -- follows. Held instead - for the overrun below - nothing at all
+            -- was cast until the DoT ran out, once per DoT and cycle.
+            local breakFor = gap == "Drain Soul" and dhWaitSpell
+                and self:DSBreakForDot(cfg, dhWaitSpell)
+            local breakable = nil
+            if breakFor then breakable = function(sp) return self:DSBreakForDot(cfg, sp) end end
+            local lapsing = self:DotLapsingWithin(order, cfg.chanDotRemain or 0, dotsSuppressed, breakable)
             if lapsing then
                 if self:Tracing() then
                     self:Trace("gap channel held: " .. lapsing .. " would lapse during it")
@@ -3002,6 +3069,14 @@ function M:Rotate(cfg)
             if self.dhFailedAt then
                 local left = DH_RETRY_BACKOFF - (GetTime() - self.dhFailedAt)
                 if left > dhBack then dhBack = left end
+            end
+            -- Broken when the awaited DoT runs out, so it ends there.
+            if breakFor and dhWaitFor < len then
+                len = dhWaitFor
+                if self:Tracing() then
+                    self:Trace(string.format("gap channel until %s runs out (%.1fs), then Dark Harvest",
+                        dhWaitSpell, dhWaitFor))
+                end
             end
             local overrun = len - dhBack
             if overrun <= DH_OVERRUN_MAX then

@@ -38,7 +38,7 @@ function M:BuildBody(ui, parent)
     self.dlAltDD = L:Dropdown("dlOutOfRange", "If Drain Life can't reach", 200, set("dlOutOfRange"))
     self.dhModeDD = L:Dropdown("dhDotMode", "Before Dark Harvest", 200, set("dhDotMode"))
     self.dhDotRow = L:Row{ label = "Top up DoTs before Dark Harvest",
-        slider = { key = "dhDot", min = 0, max = 20, step = 1, suffix = "s", onChange = set("dhDotRemain") } }
+        slider = { key = "dhDot", min = -1, max = 20, step = 1, suffix = "s", onChange = set("dhDotRemain") } }
     self.chanDotRow = L:Row{ label = "Top up DoTs before other channels",
         slider = { key = "chDot", min = 0, max = 20, step = 1, suffix = "s", onChange = set("chanDotRemain") } }
     self.petRow = L:Row{ key = "petAttack", label = "Send pet to attack", onToggle = set("petAttack") }
@@ -70,7 +70,10 @@ function M:BuildBody(ui, parent)
         slider = { key = "sbHp", min = 0, max = 100, step = 5, suffix = "%", onChange = set("shadowburnHp") } }
     self.dsoulRow = L:Row{ key = "useDrainSoul", label = "Drain Soul", spell = "Drain Soul", onToggle = set("useDrainSoul"),
         slider = { key = "dsHp", min = 0, max = 100, step = 5, suffix = "%", onChange = set("drainSoulHp") } }
-    self.dsBreakDotRow = L:Row{ key = "dsBreakDot", label = "Break Drain Soul for an expired DoT", spell = "Drain Soul", onToggle = set("dsBreakDot") }
+    self.dsBreakCorrRow = L:Row{ key = "dsBreakCorruption", label = "Break Drain Soul for Corruption", spell = "Drain Soul", onToggle = set("dsBreakCorruption") }
+    self.dsBreakCoaRow = L:Row{ key = "dsBreakCoA", label = "Break Drain Soul for Curse of Agony", spell = "Drain Soul", onToggle = set("dsBreakCoA") }
+    self.dsBreakSiphRow = L:Row{ key = "dsBreakSiphonLife", label = "Break Drain Soul for Siphon Life", spell = "Drain Soul", onToggle = set("dsBreakSiphonLife") }
+    self.dsBreakImmoRow = L:Row{ key = "dsBreakImmolate", label = "Break Drain Soul for Immolate", spell = "Drain Soul", onToggle = set("dsBreakImmolate") }
     self.dsBreakTranceRow = L:Row{ key = "dsBreakTrance", label = "Break Drain Soul for Shadow Trance", spell = "Drain Soul", onToggle = set("dsBreakTrance") }
     self.shardRow = L:Row{ key = "keepShards", label = "Stop early to keep shards", onToggle = set("keepShards"),
         slider = { key = "shardTarget", min = 1, max = 60, step = 1, suffix = "", onChange = set("shardTarget") } }
@@ -105,7 +108,11 @@ function M:BuildBody(ui, parent)
     ui:Tip(self.dlAltDD, "If Drain Life can't reach", "Drain Life (filler or between channels) out of range, or a target that takes no life drain: what goes instead.", "Drain Soul only where it reaches itself. Below the wand mana line, and when nothing else goes, the wand.")
     ui:Tip(self.dhModeDD, "Before Dark Harvest", "Top up short DoTs: a DoT with less time left than the slider below is renewed early, then Dark Harvest starts.", "Wait for fresh DoTs: nothing is renewed early; Dark Harvest waits until every DoT has that much time left, and the filler between channels runs meanwhile.")
     ui:Tip(self.moveWaitRow.slider, "Wait after moving", "How long after you stop no channel is started (Drain Life, Drain Soul, Dark Harvest). Instant spells are not affected.", "Lower: fewer idle presses after moving, but more channels broken by the last step. Default 1.0 s.")
-    ui:Tip(self.dsBreakDotRow.cb, "Break Drain Soul for an expired DoT", "A running Drain Soul is stopped when one of your DoTs has run out, and the DoT is put back on.", "Not on a target under the Drain Soul line (the shard) and not below Stop new DoTs. Off by default.")
+    for _, r in ipairs({ { self.dsBreakCorrRow, "Corruption" }, { self.dsBreakCoaRow, "Curse of Agony" },
+        { self.dsBreakSiphRow, "Siphon Life" }, { self.dsBreakImmoRow, "Immolate" } }) do
+        ui:Tip(r[1].cb, "Break Drain Soul for " .. r[2], "A running Drain Soul is stopped when your " .. r[2] .. " has run out, and it is put back on.",
+            "With Wait for fresh DoTs and Drain Soul between channels, Drain Soul also fills the wait for this DoT instead of nothing. Not on a target under the Drain Soul line (the shard) and not below Stop new DoTs. Off by default.")
+    end
     ui:Tip(self.dsBreakTranceRow.cb, "Break Drain Soul for Shadow Trance", "A Shadow Trance proc stops a running Drain Soul for the free Shadow Bolt.", "Not on a target under the Drain Soul line (the shard). Off by default.")
     ui:Tip(self.petRow.cb, "Pet attack", "Send the active pet onto your target.")
     ui:Tip(self.petMeleeRow.cb, "Pet only in melee range", "Send the pet only when the target is within melee range,", "so an accidentally targeted far enemy does not pull the pet away.")
@@ -122,7 +129,7 @@ function M:BuildBody(ui, parent)
     ui:Tip(self.drainManaRow.cb, "Drain Mana from casters", "Below the Life Tap mana line, a target with mana is drained instead of tapping. Mobs without mana are never drained; Life Tap covers those.", "A channel: not while moving, and lapsing DoTs are topped up first.")
     ui:Tip(self.dhDotRow.slider, "Top up DoTs before Dark Harvest",
         "A DoT with less time left than this is re-applied before Dark Harvest starts.",
-        "Dark Harvest speeds up the DoTs already on the target, so one that drops out partway through loses that boost for the rest of the channel - which is why this margin is the larger of the two. 0 starts the channel whatever the DoTs are doing.")
+        "Dark Harvest speeds up the DoTs already on the target, so one that drops out partway through loses that boost for the rest of the channel - which is why this margin is the larger of the two. 0 starts the channel whatever the DoTs are doing. Far left, auto: Dark Harvest's own channel time, as the game reported it at the last cast.")
     ui:Tip(self.chanDotRow.slider, "Top up DoTs before other channels",
         "The same, for Drain Life, Drain Soul and anything else used as a filler or between Dark Harvest channels.",
         "These channels do nothing for your DoTs - the only question is whether they keep running alongside, so a shorter margin is usually enough. The rotation holds the whole press for a channel, so anything due inside it has to go out first. 0 starts the channel whatever the DoTs are doing.")
@@ -206,7 +213,16 @@ function M:RefreshBody(ui, buf)
     local mw = buf.moveWait or 1.0
     self.moveWaitRow.slider:SetValue(mw)
     self.moveWaitRow.slider.valText:SetText(string.format("%.1fs", mw))
-    ui:BindCheck(self.dsBreakDotRow, buf.dsBreakDot, "Drain Soul")
+    -- One switch per DoT; greyed out while that DoT is not in use.
+    local coaUsed = buf.curse == "Curse of Agony"
+        or (buf.coaSecondary and buf.curse ~= "Curse of Doom")
+    for _, r in ipairs({ { self.dsBreakCorrRow, buf.dsBreakCorruption, buf.useCorruption },
+        { self.dsBreakCoaRow, buf.dsBreakCoA, coaUsed },
+        { self.dsBreakSiphRow, buf.dsBreakSiphonLife, buf.useSiphonLife },
+        { self.dsBreakImmoRow, buf.dsBreakImmolate, buf.useImmolate } }) do
+        ui:BindCheck(r[1], r[2], "Drain Soul")
+        if not r[3] then ui:Color(r[1].label, ui.COL.grey) end
+    end
     ui:BindCheck(self.dsBreakTranceRow, buf.dsBreakTrance, "Drain Soul")
 
     ui:BindCheck(self.immoRow, buf.useImmolate)
@@ -254,7 +270,8 @@ function M:RefreshBody(ui, buf)
     ui:SliderEnable(self.tapAggroRow.slider, tapOn and true or false)
 
     -- Always active: a safety net independent of the Life Tap toggle above.
-    self.dhDotRow.slider:SetValue(buf.dhDotRemain or 0); self.dhDotRow.slider.valText:SetText((buf.dhDotRemain or 0) .. "s")
+    local dhd = buf.dhDotRemain or 0
+    self.dhDotRow.slider:SetValue(dhd); self.dhDotRow.slider.valText:SetText(dhd < 0 and "auto" or (dhd .. "s"))
     ui:SliderEnable(self.dhDotRow.slider, true)
     self.chanDotRow.slider:SetValue(buf.chanDotRemain or 0); self.chanDotRow.slider.valText:SetText((buf.chanDotRemain or 0) .. "s")
     ui:SliderEnable(self.chanDotRow.slider, true)
