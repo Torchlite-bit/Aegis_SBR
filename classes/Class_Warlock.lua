@@ -204,7 +204,8 @@ wlChannelFrame:SetScript("OnEvent", function()
         -- The last CHANNEL sent is the right answer. The old reading stays as the
         -- fallback for a channel that did not come from this module.
         local sent = M.lastChannelSent
-        if sent and (GetTime() - (M.lastChannelSentAt or 0)) <= CHANNEL_ATTRIB_WINDOW then
+        local fresh = sent and (GetTime() - (M.lastChannelSentAt or 0)) <= CHANNEL_ATTRIB_WINDOW
+        if fresh then
             M.chanSpell = sent
         else
             M.chanSpell = Aegis_SBR.lastSpell
@@ -215,12 +216,23 @@ wlChannelFrame:SetScript("OnEvent", function()
         -- back, whether a gap channel overruns it, and the "auto" margin. The
         -- table lengths were a talent-only guess: a tester's Dark Harvest ran
         -- about 6.5s against the 7.5s computed.
+        --
+        -- Kept per spell only when the channel is surely the one this module
+        -- just sent, and within 70-130% of the table length. A raid log had
+        -- 15s and 4.7s stored for Dark Harvest (real 6.3s) - channels that
+        -- were not ours, or a Drain Soul shortly after a refused Dark Harvest,
+        -- named by the fallback above - and Dark Harvest then waited for DoTs
+        -- with 15s left.
         local ms = tonumber(arg1)
         M.chanLen = nil
         if ms and ms > 500 and ms < 20000 then
             M.chanLen = ms / 1000
-            if M.chanSpell and M.CHANNELED[M.chanSpell] then
-                M.chanLenSeen[M.chanSpell] = M.chanLen
+            local tab = fresh and M.CHANNELED[sent] and M:ChannelTableLength(sent)
+            if tab and M.chanLen >= tab * 0.7 and M.chanLen <= tab * 1.3 then
+                M.chanLenSeen[sent] = M.chanLen
+            elseif M:Tracing() then
+                M:Trace(string.format("channel length %.2fs not kept (%s, table %s)", M.chanLen,
+                    tostring(fresh and sent or "not ours"), tab and string.format("%.2fs", tab) or "-"))
             end
         end
         -- The channel announced itself, so the send is no longer pending.
@@ -910,7 +922,12 @@ function M:DrainSoulBreak(cfg)
         local tex = self.dotTex[sp] or self:CurseTex(sp)
         if self:DSBreakForDot(cfg, sp) and self:KnowsSpell(sp)
             and (tex or Aegis_SBR:CanResolveDebuffNames())
-            and not self:TargetDebuffUp(sp, tex) and not self:DotImmune(sp)
+            -- Ours gone counts, whoever else's copy is still on the target: the
+            -- same test as for reapplying it. Visible at all was the old test,
+            -- and in a raid another warlock's Corruption kept Drain Soul going
+            -- over our expired one.
+            and not (self:TargetDebuffUp(sp, tex) and self:DotIsMine(sp))
+            and not self:DotImmune(sp)
             and not self.dotHold[tid .. "|" .. sp]
             and not (sp == "Siphon Life" and self:LifeDrainImmune()) then
             return sp .. " expired"
@@ -1237,6 +1254,11 @@ function M:DHChannelLength()
     -- Measured from the last cast where there is one (see CHANNEL_START).
     local seen = M.chanLenSeen["Dark Harvest"]
     if seen then return seen end
+    return self:ChannelTableLength("Dark Harvest")
+end
+
+-- The same from the table and talents only, never measured.
+function M:DHTableLength()
     return DH_CHANNEL_BASE * (1 - self:RapidDeteriorationPct() / 100)
 end
 
@@ -1245,6 +1267,10 @@ end
 function M:DSChannelLength()
     local seen = M.chanLenSeen["Drain Soul"]
     if seen then return seen end
+    return self:ChannelTableLength("Drain Soul")
+end
+
+function M:DSTableLength()
     return DS_CHANNEL_BASE * (1 - self:RapidDeteriorationPct() / 100)
 end
 
@@ -1279,6 +1305,19 @@ local CHANNEL_TALENTED = {
     ["Drain Soul"]   = true,
     ["Dark Harvest"] = true,
 }
+
+-- A channel's length from the table and talents, never measured: the yardstick
+-- a reported length is checked against.
+function M:ChannelTableLength(name)
+    if name == "Dark Harvest" then return self:DHTableLength() end
+    if name == "Drain Soul" then return self:DSTableLength() end
+    local b = CHANNEL_BASE[name]
+    if not b then return nil end
+    if CHANNEL_TALENTED[name] then
+        return b * (1 - self:RapidDeteriorationPct() / 100)
+    end
+    return b
+end
 
 -- Grace on top, so a channel that runs marginally longer than the table says is
 -- never cut off. Small: the whole point is to stop waiting, and the measured
