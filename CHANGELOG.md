@@ -4,6 +4,24 @@ All notable changes to **Aegis: Single Button Rotation** (formerly **AutoRota**)
 
 ---
 
+## v1.2.67 — warlock: Drain Soul break with other warlocks, channel length fix
+
+### 🔧 Warlock
+
+From a tester's raid log and video.
+
+- **Drain Soul not broken in a raid:** the break looked only at whether the DoT was on the
+  target. With another warlock's Corruption still up, ours ran out and Drain Soul kept going.
+  It now breaks when your own copy is gone, the same test that decides the recast.
+- **Dark Harvest held with fresh DoTs (since v1.2.66):** the measured channel length could be
+  taken from a channel that was not ours, or from a Drain Soul started a few seconds after a
+  refused Dark Harvest. The log had 15 s and 4.7 s stored for Dark Harvest (real 6.3 s); with
+  the slider on *auto*, Dark Harvest waited for DoTs with 15 s left and Drain Soul ran instead.
+  A length is now kept only for the channel the rotation just sent and only within 70-130% of
+  the listed length (trace `channel length … not kept`).
+
+---
+
 ## v1.2.66 — warlock: Drain Soul break per DoT, no idle wait before Dark Harvest
 
 ### 🔧 Warlock
