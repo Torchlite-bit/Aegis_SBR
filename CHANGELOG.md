@@ -4,6 +4,16 @@ All notable changes to **Aegis: Single Button Rotation** (formerly **AutoRota**)
 
 ---
 
+## v1.2.68 — warlock: channel length capped at the base length
+
+### 🔧 Warlock
+
+- **Measured channel length:** the upper limit is now the spell's base length without talents
+  (Dark Harvest 8 s, Drain Soul 6 s, Drain Life 5 s) instead of 130% of the talented length
+  (9.8 s for Dark Harvest). Talents and haste only shorten a channel. Suggested by a tester.
+
+---
+
 ## v1.2.67 — warlock: Drain Soul break with other warlocks, channel length fix
 
 ### 🔧 Warlock
