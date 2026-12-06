@@ -17,7 +17,7 @@
 -- ============================================================
 
 Aegis_SBR = {
-    ver = "1.2.67",
+    ver = "1.2.68",
     classes = {},     -- token -> module table
     active = nil,      -- the module for this character's class
     Loaded = false,

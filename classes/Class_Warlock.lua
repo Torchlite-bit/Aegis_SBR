@@ -218,7 +218,9 @@ wlChannelFrame:SetScript("OnEvent", function()
         -- about 6.5s against the 7.5s computed.
         --
         -- Kept per spell only when the channel is surely the one this module
-        -- just sent, and within 70-130% of the table length. A raid log had
+        -- just sent, at least 70% of the table length and no longer than the
+        -- base length without talents: talents and haste only shorten a
+        -- channel. A raid log had
         -- 15s and 4.7s stored for Dark Harvest (real 6.3s) - channels that
         -- were not ours, or a Drain Soul shortly after a refused Dark Harvest,
         -- named by the fallback above - and Dark Harvest then waited for DoTs
@@ -228,7 +230,8 @@ wlChannelFrame:SetScript("OnEvent", function()
         if ms and ms > 500 and ms < 20000 then
             M.chanLen = ms / 1000
             local tab = fresh and M.CHANNELED[sent] and M:ChannelTableLength(sent)
-            if tab and M.chanLen >= tab * 0.7 and M.chanLen <= tab * 1.3 then
+            local base = tab and M:ChannelBaseLength(sent)
+            if tab and M.chanLen >= tab * 0.7 and M.chanLen <= base + 0.05 then
                 M.chanLenSeen[sent] = M.chanLen
             elseif M:Tracing() then
                 M:Trace(string.format("channel length %.2fs not kept (%s, table %s)", M.chanLen,
@@ -1305,6 +1308,13 @@ local CHANNEL_TALENTED = {
     ["Drain Soul"]   = true,
     ["Dark Harvest"] = true,
 }
+
+-- A channel's length with no talent at all: the most a reported length can be.
+function M:ChannelBaseLength(name)
+    if name == "Dark Harvest" then return DH_CHANNEL_BASE end
+    if name == "Drain Soul" then return DS_CHANNEL_BASE end
+    return CHANNEL_BASE[name]
+end
 
 -- A channel's length from the table and talents, never measured: the yardstick
 -- a reported length is checked against.
