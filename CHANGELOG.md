@@ -4,6 +4,21 @@ All notable changes to **Aegis: Single Button Rotation** (formerly **AutoRota**)
 
 ---
 
+## v1.2.69 — warlock: auto DoT margin for Dark Harvest is channel / 0.7
+
+### 🔧 Warlock
+
+From a tester's damage comparison of Dark Harvest against Drain Soul.
+
+- **auto on the Dark Harvest DoT slider:** now the channel time divided by 0.7 (6.3 s channel =
+  9 s) instead of the bare channel time. Dark Harvest cuts the time between DoT ticks by 30%, so
+  a DoT burns 1/0.7 of the channel's length while it runs; with less left, Drain Soul did more
+  damage.
+- **DoT time without ClassicAPI:** the estimate for a DoT that ran under Dark Harvest uses the
+  same 1/0.7 (was 1.3), as does the default for a profile with no stored value.
+
+---
+
 ## v1.2.68 — warlock: channel length capped at the base length
 
 ### 🔧 Warlock

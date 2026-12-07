@@ -71,7 +71,12 @@ local DH_CHANNEL_BASE = 8
 -- seconds of normal remaining duration, to survive the whole channel. Any
 -- enabled DoT with less than that is topped up first (see DotRemaining, which
 -- also backs this boost out of its estimate for a channel that already ran).
-local DH_TICK_BOOST = 0.30
+--
+-- Counted as the time between ticks cut by 30% (x0.7), so a DoT burns 1/0.7 =
+-- 1.43 seconds of its duration per second of channel; it was counted as 1.3.
+-- From a tester's damage comparison: Dark Harvest only came out ahead with
+-- about channel / 0.7 seconds left on the DoTs.
+local DH_TICK_BOOST = 1 / 0.7 - 1
 
 -- Dark Harvest's mana cost, read off the in-game tooltip (Rank 1/1, 230 mana -
 -- it has a single rank, so there is no per-rank table to keep). Used only to
@@ -1405,13 +1410,17 @@ end
 -- Minimum DoT time remaining before Dark Harvest is allowed to start.
 --
 -- The player's slider, in seconds. It was computed here instead - the channel's
--- length at its 30%-accelerated tick rate (see DH_TICK_BOOST above), which came
+-- length at its accelerated tick rate (see DH_TICK_BOOST above), which came
 -- to about ten seconds - and that number is now the slider's default rather than
 -- the only option.
 function M:DHMinDotRemain(cfg)
-    -- Below 0 is "auto": the channel's own length, measured where it has been
-    -- cast before. A DoT with that much left runs the whole channel.
-    if cfg and cfg.dhDotRemain and cfg.dhDotRemain < 0 then return self:DHChannelLength() end
+    -- Below 0 is "auto": what a DoT burns during the whole channel - the
+    -- channel's length (measured where it has been cast before) at the
+    -- accelerated tick rate, i.e. length / 0.7. The bare length (6.3s for a
+    -- tester) let DoTs run out mid-channel.
+    if cfg and cfg.dhDotRemain and cfg.dhDotRemain < 0 then
+        return self:DHChannelLength() * (1 + DH_TICK_BOOST)
+    end
     if cfg and cfg.dhDotRemain then return cfg.dhDotRemain end
     return self:DHChannelLength() * (1 + DH_TICK_BOOST)
 end
