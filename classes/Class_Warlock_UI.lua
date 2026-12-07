@@ -129,7 +129,7 @@ function M:BuildBody(ui, parent)
     ui:Tip(self.drainManaRow.cb, "Drain Mana from casters", "Below the Life Tap mana line, a target with mana is drained instead of tapping. Mobs without mana are never drained; Life Tap covers those.", "A channel: not while moving, and lapsing DoTs are topped up first.")
     ui:Tip(self.dhDotRow.slider, "Top up DoTs before Dark Harvest",
         "A DoT with less time left than this is re-applied before Dark Harvest starts.",
-        "Dark Harvest speeds up the DoTs already on the target, so one that drops out partway through loses that boost for the rest of the channel - which is why this margin is the larger of the two. 0 starts the channel whatever the DoTs are doing. Far left, auto: Dark Harvest's own channel time, as the game reported it at the last cast.")
+        "Dark Harvest speeds up the DoTs already on the target, so one that drops out partway through loses that boost for the rest of the channel - which is why this margin is the larger of the two. 0 starts the channel whatever the DoTs are doing. Far left, auto: what the DoTs burn during Dark Harvest - its channel time as the game reported it at the last cast, divided by 0.7 (6.3 s channel = 9 s).")
     ui:Tip(self.chanDotRow.slider, "Top up DoTs before other channels",
         "The same, for Drain Life, Drain Soul and anything else used as a filler or between Dark Harvest channels.",
         "These channels do nothing for your DoTs - the only question is whether they keep running alongside, so a shorter margin is usually enough. The rotation holds the whole press for a channel, so anything due inside it has to go out first. 0 starts the channel whatever the DoTs are doing.")
