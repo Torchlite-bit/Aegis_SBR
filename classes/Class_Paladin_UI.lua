@@ -67,6 +67,10 @@ function M:BuildBody(ui, parent)
     L:Header("Emergency", "tank")
     self.lohRow = L:Row{ label = "Lay on Hands below", spell = "Lay on Hands",
         slider = { key = "tankLohPct", min = 0, max = 50, step = 5, suffix = "%", onChange = set("tankLohPct") } }
+    -- Sustain rather than a panic button, hence the wider range than Lay on
+    -- Hands: a hybrid tank shocks at a scratch, not at death's door. Off at 0.
+    self.tankShockRow = L:Row{ label = "Holy Shock below", spell = "Holy Shock",
+        slider = { key = "tankHolyShockPct", min = 0, max = 90, step = 5, suffix = "%", onChange = set("tankHolyShockPct") } }
 
     -- DPS: both, each with its own threshold and either one usable alone. The
     -- bubble goes first because five minutes is a far cheaper cooldown than an
@@ -94,13 +98,23 @@ function M:BuildBody(ui, parent)
     self.selfSoloRow = L:Row{ key = "soloUseFlash", label = "Flash of Light below", spell = "Flash of Light", onToggle = set("soloUseFlash"),
         slider = { key = "healSelfPct", min = 0, max = 100, step = 5, suffix = "%", onChange = set("healSelfPct") } }
     self.reloadSoloRow = L:Row{ key = "healReloadCS", label = "Strike only to reset Holy Shock", onToggle = set("healReloadCS") }
+    -- Same profile field as the Strikes page's "Downrank when low", shown here
+    -- because Solofarming is the one spec that reads it while the Strikes
+    -- section is hidden. Mirrors how healReloadCS carries a row on two pages.
+    self.rankSoloRow = L:Row{ key = "strikeDownrank", label = "Crusader Strike at rank 1", onToggle = set("strikeDownrank") }
 
     L:Header("Seals", { tank = true, solo = true, retri = true })
     self.debuffDD = L:Dropdown("seal_debuff", "Debuff", 200, function(v) if ui.buf then V().seals.debuff = v; ui:Refresh() end end)
     self.damageDD = L:Dropdown("seal_damage", "Damage", 200, function(v) if ui.buf then V().seals.damage = v; ui:Refresh() end end)
     self.judgeRow = L:Row{ key = "judgeSeals", label = "Judge the seals", spell = "Judgement", onToggle = set("judgeSeals") }
 
-    L:Header("Strikes", { tank = true, solo = true, retri = true })
+    -- NOT on Solofarming. That page routes strikes through HealStrikeEngine,
+    -- which reads neither holyStrike nor crusaderStrike and only ever casts
+    -- Crusader Strike - so both switches and the both-on strategy sat there
+    -- inert, and ticking them looked like a rotation that ignored its own
+    -- settings. Reported from play. The one control here that Solofarming DOES
+    -- read is the rank switch, which now has its own row on that page.
+    L:Header("Strikes", { tank = true, retri = true })
     self.spellCB = {}
     -- Two toggles drive the strikes. One alone means exactly that strike; both
     -- on reveals the strategy dropdown below.
@@ -282,10 +296,12 @@ function M:BuildBody(ui, parent)
     ui:Tip(self.panicDpsRow.slider, "Divine Shield below", "Below this share of your health, everything stops and Divine Shield goes up. 0 is off.", "Tried first, because five minutes is a far cheaper cooldown than an hour. Skipped while Forbearance is on you or one is already up, and Lay on Hands below then takes over. Note it drops your threat - which is a feature here and the reason the tank page does not offer it.")
     ui:Tip(self.panicHealRow.slider, "Under the bubble, heal to", "While Divine Shield holds, heal yourself until you reach this much health, then carry on fighting. 0 is off.", "Ten seconds of immunity is the only completely safe casting time a paladin gets - no damage, so no pushback and no dying mid-cast. Reaching the goal ends it, and so does the bubble dropping; nothing is carried over into the moment you can be hit again. Lay on Hands is never used on top of a bubble at all - there is nothing to heal against while nothing can hurt you.")
     ui:Tip(self.lohDpsRow.slider, "Lay on Hands below", "Below this share of your health, Lay on Hands is cast on yourself. 0 is off.", "The deeper of the two: it heals you to full and costs no threat, but drains all your mana and runs on an hour's cooldown. Set it lower than the shield above, so it is only reached once the cheap answer is unavailable.")
+    ui:Tip(self.tankShockRow.slider, "Holy Shock below", "Below this share of your own health, Holy Shock heals you instead of the next attack. 0 is off, and off is the default.", "For a tank with points in Holy: the only self-heal on the tank page besides Lay on Hands. It costs a global and mana you would otherwise put into threat, so the line is yours to set. In combat only, and never over a real emergency - the bubble and Lay on Hands both come first. The rank is picked to fit the health actually missing, so a scratch does not spend a full one.")
     ui:Tip(self.lohRow.slider, "Lay on Hands below", "Below this share of your own health, Lay on Hands is cast on yourself before anything else. 0 is off.", "The tank's version of the healer's emergency bubble, and deliberately a different spell: a bubble drops every point of threat you have built, which hands the pull to somebody who cannot survive it. Lay on Hands costs no threat - it does cost all your mana, which is why it sits behind a threshold you set yourself.")
     ui:Tip(self.hsSoloRow.cb, "Holy Shock below", "First choice: the instant self-heal, used whenever you are under this line and it is off cooldown.", "It costs only the global, so the press after it is back on damage; Crusader Strike brings it back (Blessed Strikes).")
     ui:Tip(self.ratioSoloRow.slider, "Holy Light below", "Second choice, when Holy Shock is on cooldown: the big heal under this line.", "The longer cast, but one heal lasts long enough for real damage to happen before the next.")
     ui:Tip(self.selfSoloRow.cb, "Flash of Light below", "Off by default. In defensive gear a Flash barely moves the bar; switch it on only if you want the small fast heal under this line as a last resort.")
+    ui:Tip(self.rankSoloRow.cb, "Crusader Strike at rank 1", "Send the reset at rank 1 whatever your mana, since the reset does not care which rank lands.", "Off, the strike goes out at full rank. Same setting as the Strikes page's downrank switch.")
     ui:Tip(self.reloadSoloRow.cb, "Strike only to reset Holy Shock", "Crusader Strike is used when - and only when - Holy Shock is on cooldown and Blessed Strikes can bring it back.", "Farming, the strikes are not a damage source: Holy Strike's returns to you are halved and both strikes share one cooldown, so spending it on anything but the reset costs you the self-heal it would have bought. The damage comes from Consecration, the aura proc and your blocks.")
     ui:Tip(self.debuffDD, "Debuff seal", "Judged once to apply its debuff to the target.", "Autoattacks keep the debuff up afterwards.")
     ui:Tip(self.damageDD, "Damage seal", "Judged continuously for damage.", "Leaves no debuff, so it never overwrites the one above.")
@@ -416,8 +432,6 @@ function M:RefreshBody(ui, buf)
     end
 
     self.downrankRow.cb:SetChecked(buf.strikeDownrank and true or false)
-    -- Solofarming: the switch means rank 1, always (see SoloRankOne).
-    self.downrankRow.label:SetText(buf.spec == "solo" and "Crusader Strike at rank 1" or "Downrank when low")
 
     -- seal twisting needs a damage seal to time the judge against
     local twistOK = buf.seals.damage ~= "" and self:KnowsSpell(buf.seals.damage)
@@ -586,6 +600,12 @@ function M:RefreshBody(ui, buf)
         end
     end
 
+    local tsv = buf.tankHolyShockPct or 0
+    self.tankShockRow.slider:SetValue(tsv)
+    if self.tankShockRow.slider.valText then
+        self.tankShockRow.slider.valText:SetText(tsv > 0 and ("<" .. tsv .. "%") or "off")
+    end
+
     local pv = buf.panicPct or 0
     local panicRows = { self.panicRow, self.panicDpsRow }
     for i = 1, table.getn(panicRows) do
@@ -598,6 +618,7 @@ function M:RefreshBody(ui, buf)
 
     ui:BindCheck(self.hsSoloRow, buf.useHolyShock, "Holy Shock")
     ui:BindCheck(self.reloadSoloRow, buf.healReloadCS)
+    ui:BindCheck(self.rankSoloRow, buf.strikeDownrank)
     ui:BindCheck(self.selfSoloRow, buf.soloUseFlash, "Flash of Light")
     local hsp = buf.holyShockPct or 50
     self.hsSoloRow.slider:SetValue(hsp)
