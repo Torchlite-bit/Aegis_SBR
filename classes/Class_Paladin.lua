@@ -457,6 +457,9 @@ function M:NormalizeProfile(c)
     -- the whole pull to somebody who cannot survive it - the emergency that
     -- saves you kills the group. Lay on Hands costs no threat.
     if c.tankLohPct == nil then c.tankLohPct = 0 end
+    -- Off by default: it spends mana a tank is otherwise putting into threat,
+    -- so it is the player's call, not ours.
+    if c.tankHolyShockPct == nil then c.tankHolyShockPct = 0 end
     -- Health to reach while a bubble is up. Ten seconds of immunity is the only
     -- completely safe casting time a paladin ever gets: no damage, so no
     -- pushback and no risk of dying mid-cast. 0 = off.
@@ -2906,6 +2909,58 @@ function M:PanicHeal(cfg)
     return self:DoHeal(win)
 end
 
+-- Tank self-heal: Holy Shock on yourself below a line. Opt-in, OFF by default
+-- (tankHolyShockPct = 0), so no existing tank changes behaviour on upgrade.
+--
+-- Deliberately NOT part of EmergencySpell. That function is the single answer
+-- the cast breaker uses, and a breaker that cancels a cast for this would be
+-- wrong: Divine Shield and Lay on Hands are the difference between living and
+-- dying, where this is routine sustain on a short cooldown. It sits below both
+-- panics and above the damage rotation instead - late enough that a real
+-- emergency always wins, early enough that the heal actually happens.
+--
+-- Asked for by a hybrid-specced tank: the tank page offered Lay on Hands and
+-- nothing else, so a paladin with Holy talents had no way to spend them while
+-- tanking.
+--
+-- Combat only, the rule EmergencySpell already records - out of combat a low
+-- health bar is lunch, and a tank between pulls is better off eating than
+-- spending the mana threat needs.
+--
+-- The rank is picked against the actual deficit, like every other heal here, so
+-- a scratch does not spend a full-rank Holy Shock. Pending heals are counted,
+-- so two presses in the same window do not both heal the same missing health.
+function M:TankSelfShock(cfg)
+    local line = cfg.tankHolyShockPct or 0
+    if line <= 0 then return false end
+    -- The heal and Solofarming pages run their own Holy Shock logic; this is
+    -- for the pages that had none.
+    if cfg.healMode or cfg.spec == "solo" then return false end
+    if not UnitAffectingCombat("player") then return false end
+    -- Under a bubble PanicHeal owns the top-up, and healing an untouchable
+    -- paladin is mana for nothing.
+    if self:SelfInvulnerable() then return false end
+    if not self:KnowsSpell("Holy Shock") then return false end
+    if not self:OwnCDReady("Holy Shock") then return false end
+    if not self:GcdReady() then return false end
+    if self:StillCasting() then return false end
+
+    local mx = UnitHealthMax("player")
+    if not mx or mx <= 0 then return false end
+    local cur = UnitHealth("player") + self:PendingFor("player")
+    if (cur / mx) > (line / 100) then return false end
+    local need = mx - cur
+    if need <= 0 then return false end
+
+    local hp = (cfg.healPower and cfg.healPower > 0) and cfg.healPower or self:GearHealBonus()
+    local hsEff = self:EffHeals(self.HS_HEAL, 1.5 / 3.5, self:HealTalentMod(), hp)
+    local hs, amt = self:PickRank("Holy Shock", hsEff, self.HS_MANA, need, UnitMana("player"))
+    if not hs then return false end
+    self:CommitHeal("player", amt, 0, hs, need)
+    self:CastOn(hs, "player")
+    return true
+end
+
 function M:Rotate(cfg)
     -- Everything below reads the profile through the active tab's own layer.
     cfg = self:SpecConfig(cfg)
@@ -2927,6 +2982,9 @@ function M:Rotate(cfg)
     if self:PanicShield(cfg) then return end
     if self:PanicLayOnHands(cfg) then return end
     if self:PanicHeal(cfg) then return end
+    -- Opt-in tank self-heal, below every real emergency and above everything
+    -- that deals damage. Inert at its default of 0.
+    if self:TankSelfShock(cfg) then return end
 
     -- Heal-mode trace. It has to sit HERE, above the heal branches, because every
     -- one of them returns - the strike/seal trace further down is unreachable for

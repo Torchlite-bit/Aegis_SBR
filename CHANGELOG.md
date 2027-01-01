@@ -4,7 +4,7 @@ All notable changes to **Aegis: Single Button Rotation** (formerly **AutoRota**)
 
 ---
 
-## v1.2.70 — Paladin: the Solofarming page stops offering switches it ignores
+## v1.2.70 — Paladin: a self-heal for the tank, and a page that stops lying
 
 ### 🐛 Fixed — Holy Strike and Crusader Strike did nothing on Solofarming
 
@@ -41,6 +41,30 @@ Crusader Strike is cast when, and only when:
 | Holy Shock | currently **on cooldown** — ready means nothing to reset |
 
 Holy Strike is never cast on Solofarming. Only Crusader Strike triggers the reset.
+
+### ✨ Tank: Holy Shock as a self-heal (new, off by default)
+
+The tank page's whole Emergency section was one row, Lay on Hands. A paladin with points in
+Holy had no way to spend them while tanking — not even the under-the-bubble top-up that
+retribution and Solofarming both get. Asked for by a hybrid-specced tank.
+
+**Holy Shock below [%]** now sits beside Lay on Hands on the tank page. Below that share of
+your own health, Holy Shock heals you instead of the next attack.
+
+- **Off by default** (`0`). No existing tank changes behaviour on upgrade; the line is yours
+  to set, because the mana spent here is mana not going into threat.
+- **Below every real emergency.** Divine Shield and Lay on Hands both come first. It is
+  deliberately *not* part of `EmergencySpell`, which is also what the cast breaker reads — a
+  breaker that cancelled a cast for routine sustain would be wrong.
+- **Above everything that deals damage**, so the heal actually lands rather than waiting for
+  a press the rotation had other plans for.
+- **In combat only**, the rule the emergency step already followed: out of combat a low
+  health bar is lunch, and a tank between pulls is better off eating.
+- **The rank fits the health actually missing**, like every other heal in the module, so a
+  scratch does not spend a full-rank Holy Shock. Pending heals count, so two presses in one
+  window do not both heal the same gap.
+
+Retribution and the healer pages are untouched — they have their own Holy Shock handling.
 
 ---
 

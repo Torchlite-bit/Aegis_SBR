@@ -67,6 +67,10 @@ function M:BuildBody(ui, parent)
     L:Header("Emergency", "tank")
     self.lohRow = L:Row{ label = "Lay on Hands below", spell = "Lay on Hands",
         slider = { key = "tankLohPct", min = 0, max = 50, step = 5, suffix = "%", onChange = set("tankLohPct") } }
+    -- Sustain rather than a panic button, hence the wider range than Lay on
+    -- Hands: a hybrid tank shocks at a scratch, not at death's door. Off at 0.
+    self.tankShockRow = L:Row{ label = "Holy Shock below", spell = "Holy Shock",
+        slider = { key = "tankHolyShockPct", min = 0, max = 90, step = 5, suffix = "%", onChange = set("tankHolyShockPct") } }
 
     -- DPS: both, each with its own threshold and either one usable alone. The
     -- bubble goes first because five minutes is a far cheaper cooldown than an
@@ -292,6 +296,7 @@ function M:BuildBody(ui, parent)
     ui:Tip(self.panicDpsRow.slider, "Divine Shield below", "Below this share of your health, everything stops and Divine Shield goes up. 0 is off.", "Tried first, because five minutes is a far cheaper cooldown than an hour. Skipped while Forbearance is on you or one is already up, and Lay on Hands below then takes over. Note it drops your threat - which is a feature here and the reason the tank page does not offer it.")
     ui:Tip(self.panicHealRow.slider, "Under the bubble, heal to", "While Divine Shield holds, heal yourself until you reach this much health, then carry on fighting. 0 is off.", "Ten seconds of immunity is the only completely safe casting time a paladin gets - no damage, so no pushback and no dying mid-cast. Reaching the goal ends it, and so does the bubble dropping; nothing is carried over into the moment you can be hit again. Lay on Hands is never used on top of a bubble at all - there is nothing to heal against while nothing can hurt you.")
     ui:Tip(self.lohDpsRow.slider, "Lay on Hands below", "Below this share of your health, Lay on Hands is cast on yourself. 0 is off.", "The deeper of the two: it heals you to full and costs no threat, but drains all your mana and runs on an hour's cooldown. Set it lower than the shield above, so it is only reached once the cheap answer is unavailable.")
+    ui:Tip(self.tankShockRow.slider, "Holy Shock below", "Below this share of your own health, Holy Shock heals you instead of the next attack. 0 is off, and off is the default.", "For a tank with points in Holy: the only self-heal on the tank page besides Lay on Hands. It costs a global and mana you would otherwise put into threat, so the line is yours to set. In combat only, and never over a real emergency - the bubble and Lay on Hands both come first. The rank is picked to fit the health actually missing, so a scratch does not spend a full one.")
     ui:Tip(self.lohRow.slider, "Lay on Hands below", "Below this share of your own health, Lay on Hands is cast on yourself before anything else. 0 is off.", "The tank's version of the healer's emergency bubble, and deliberately a different spell: a bubble drops every point of threat you have built, which hands the pull to somebody who cannot survive it. Lay on Hands costs no threat - it does cost all your mana, which is why it sits behind a threshold you set yourself.")
     ui:Tip(self.hsSoloRow.cb, "Holy Shock below", "First choice: the instant self-heal, used whenever you are under this line and it is off cooldown.", "It costs only the global, so the press after it is back on damage; Crusader Strike brings it back (Blessed Strikes).")
     ui:Tip(self.ratioSoloRow.slider, "Holy Light below", "Second choice, when Holy Shock is on cooldown: the big heal under this line.", "The longer cast, but one heal lasts long enough for real damage to happen before the next.")
@@ -593,6 +598,12 @@ function M:RefreshBody(ui, buf)
         if row.slider.valText then
             row.slider.valText:SetText(lohv > 0 and ("<" .. lohv .. "%") or "off")
         end
+    end
+
+    local tsv = buf.tankHolyShockPct or 0
+    self.tankShockRow.slider:SetValue(tsv)
+    if self.tankShockRow.slider.valText then
+        self.tankShockRow.slider.valText:SetText(tsv > 0 and ("<" .. tsv .. "%") or "off")
     end
 
     local pv = buf.panicPct or 0
