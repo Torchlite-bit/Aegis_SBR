@@ -4,6 +4,46 @@ All notable changes to **Aegis: Single Button Rotation** (formerly **AutoRota**)
 
 ---
 
+## v1.2.70 — Paladin: the Solofarming page stops offering switches it ignores
+
+### 🐛 Fixed — Holy Strike and Crusader Strike did nothing on Solofarming
+
+Reported from play: both strikes ticked on the Solofarming page, neither ever cast, while
+every other spec used them normally.
+
+The switches were real, the page was wrong. Solofarming routes strikes through
+`HealStrikeEngine`, which reads neither `holyStrike` nor `crusaderStrike` — every other spec
+reaches `StrikeEnabled`, which does. The Strikes section was nonetheless shown on that page,
+so the two switches and the both-on strategy sat there inert and ticking them looked like a
+rotation ignoring its own settings.
+
+The section is now **tank and retribution only**. The one control in it that Solofarming does
+read — the rank switch — has its own row on the Solofarming page, beside the reset switch it
+belongs with. Same profile field, so a profile set on either page carries across; the same
+arrangement `healReloadCS` already had.
+
+**Nothing about the rotation changed.** What Solofarming casts is exactly what it cast before.
+
+### What actually drives strikes on Solofarming
+
+Unchanged, and worth stating because the hidden switches obscured it. Strikes there are not a
+damage source: Holy Strike's return to the paladin is halved, and both strikes share one
+cooldown, so spending it on anything but the Holy Shock reset costs the self-heal it would
+have bought. Damage comes from Consecration, the aura and blocks.
+
+Crusader Strike is cast when, and only when:
+
+| Condition | |
+|---|---|
+| **Strike only to reset Holy Shock** | on (default) |
+| Holy Shock | trained, and its switch on |
+| **Blessed Strikes** | talented, any rank |
+| Holy Shock | currently **on cooldown** — ready means nothing to reset |
+
+Holy Strike is never cast on Solofarming. Only Crusader Strike triggers the reset.
+
+---
+
 ## v1.2.69 — warlock: auto DoT margin for Dark Harvest is channel / 0.7
 
 ### 🔧 Warlock

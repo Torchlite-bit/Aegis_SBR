@@ -94,13 +94,23 @@ function M:BuildBody(ui, parent)
     self.selfSoloRow = L:Row{ key = "soloUseFlash", label = "Flash of Light below", spell = "Flash of Light", onToggle = set("soloUseFlash"),
         slider = { key = "healSelfPct", min = 0, max = 100, step = 5, suffix = "%", onChange = set("healSelfPct") } }
     self.reloadSoloRow = L:Row{ key = "healReloadCS", label = "Strike only to reset Holy Shock", onToggle = set("healReloadCS") }
+    -- Same profile field as the Strikes page's "Downrank when low", shown here
+    -- because Solofarming is the one spec that reads it while the Strikes
+    -- section is hidden. Mirrors how healReloadCS carries a row on two pages.
+    self.rankSoloRow = L:Row{ key = "strikeDownrank", label = "Crusader Strike at rank 1", onToggle = set("strikeDownrank") }
 
     L:Header("Seals", { tank = true, solo = true, retri = true })
     self.debuffDD = L:Dropdown("seal_debuff", "Debuff", 200, function(v) if ui.buf then V().seals.debuff = v; ui:Refresh() end end)
     self.damageDD = L:Dropdown("seal_damage", "Damage", 200, function(v) if ui.buf then V().seals.damage = v; ui:Refresh() end end)
     self.judgeRow = L:Row{ key = "judgeSeals", label = "Judge the seals", spell = "Judgement", onToggle = set("judgeSeals") }
 
-    L:Header("Strikes", { tank = true, solo = true, retri = true })
+    -- NOT on Solofarming. That page routes strikes through HealStrikeEngine,
+    -- which reads neither holyStrike nor crusaderStrike and only ever casts
+    -- Crusader Strike - so both switches and the both-on strategy sat there
+    -- inert, and ticking them looked like a rotation that ignored its own
+    -- settings. Reported from play. The one control here that Solofarming DOES
+    -- read is the rank switch, which now has its own row on that page.
+    L:Header("Strikes", { tank = true, retri = true })
     self.spellCB = {}
     -- Two toggles drive the strikes. One alone means exactly that strike; both
     -- on reveals the strategy dropdown below.
@@ -286,6 +296,7 @@ function M:BuildBody(ui, parent)
     ui:Tip(self.hsSoloRow.cb, "Holy Shock below", "First choice: the instant self-heal, used whenever you are under this line and it is off cooldown.", "It costs only the global, so the press after it is back on damage; Crusader Strike brings it back (Blessed Strikes).")
     ui:Tip(self.ratioSoloRow.slider, "Holy Light below", "Second choice, when Holy Shock is on cooldown: the big heal under this line.", "The longer cast, but one heal lasts long enough for real damage to happen before the next.")
     ui:Tip(self.selfSoloRow.cb, "Flash of Light below", "Off by default. In defensive gear a Flash barely moves the bar; switch it on only if you want the small fast heal under this line as a last resort.")
+    ui:Tip(self.rankSoloRow.cb, "Crusader Strike at rank 1", "Send the reset at rank 1 whatever your mana, since the reset does not care which rank lands.", "Off, the strike goes out at full rank. Same setting as the Strikes page's downrank switch.")
     ui:Tip(self.reloadSoloRow.cb, "Strike only to reset Holy Shock", "Crusader Strike is used when - and only when - Holy Shock is on cooldown and Blessed Strikes can bring it back.", "Farming, the strikes are not a damage source: Holy Strike's returns to you are halved and both strikes share one cooldown, so spending it on anything but the reset costs you the self-heal it would have bought. The damage comes from Consecration, the aura proc and your blocks.")
     ui:Tip(self.debuffDD, "Debuff seal", "Judged once to apply its debuff to the target.", "Autoattacks keep the debuff up afterwards.")
     ui:Tip(self.damageDD, "Damage seal", "Judged continuously for damage.", "Leaves no debuff, so it never overwrites the one above.")
@@ -416,8 +427,6 @@ function M:RefreshBody(ui, buf)
     end
 
     self.downrankRow.cb:SetChecked(buf.strikeDownrank and true or false)
-    -- Solofarming: the switch means rank 1, always (see SoloRankOne).
-    self.downrankRow.label:SetText(buf.spec == "solo" and "Crusader Strike at rank 1" or "Downrank when low")
 
     -- seal twisting needs a damage seal to time the judge against
     local twistOK = buf.seals.damage ~= "" and self:KnowsSpell(buf.seals.damage)
@@ -598,6 +607,7 @@ function M:RefreshBody(ui, buf)
 
     ui:BindCheck(self.hsSoloRow, buf.useHolyShock, "Holy Shock")
     ui:BindCheck(self.reloadSoloRow, buf.healReloadCS)
+    ui:BindCheck(self.rankSoloRow, buf.strikeDownrank)
     ui:BindCheck(self.selfSoloRow, buf.soloUseFlash, "Flash of Light")
     local hsp = buf.holyShockPct or 50
     self.hsSoloRow.slider:SetValue(hsp)
